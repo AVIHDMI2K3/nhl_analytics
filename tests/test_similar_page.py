@@ -24,9 +24,11 @@ def open_similar():
     return app.switch_page("pages/5_Player_Similarity_Score.py").run()
 
 
-def entries_of_2025():
+def entries_of_latest_season():
+    """The players with same-season entries in the newest season of app_data/, the one the page opens on."""
     table = pd.read_parquet(SIMILARITY, partitioning=None)
-    return table[(table["season"] == 2025) & (table["mode"] == "same_season")].drop_duplicates("player_id")
+    latest = table["season"].max()
+    return latest, table[(table["season"] == latest) & (table["mode"] == "same_season")].drop_duplicates("player_id")
 
 
 def test_page_asks_for_a_player_first():
@@ -37,13 +39,14 @@ def test_page_asks_for_a_player_first():
 
 
 def test_picker_lists_exactly_the_players_with_entries():
-    entries = entries_of_2025()
+    _, entries = entries_of_latest_season()
     app = open_similar()
     assert len(app.selectbox(key="player").options) == len(entries)
 
 
 def test_a_player_shows_fifteen_matches_in_each_mode():
-    player_id = int(entries_of_2025()["player_id"].iloc[0])
+    latest, entries = entries_of_latest_season()
+    player_id = int(entries["player_id"].iloc[0])
     app = open_similar()
     app.selectbox(key="player").select(player_id).run()
     assert not app.exception, [e.value for e in app.exception]
@@ -54,7 +57,7 @@ def test_a_player_shows_fifteen_matches_in_each_mode():
     app.radio(key="mode").set_value("all_seasons").run()
     assert not app.exception, [e.value for e in app.exception]
     # In this mode the picker lists every player of every season, and each choice is a (season, player id) pair.
-    app.selectbox(key="player").select((2025, player_id)).run()
+    app.selectbox(key="player").select((latest, player_id)).run()
     assert not app.exception, [e.value for e in app.exception]
     assert len(app.dataframe[0].value) == 15
 

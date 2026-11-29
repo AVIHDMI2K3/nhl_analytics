@@ -13,7 +13,10 @@ testing = pytest.importorskip("streamlit.testing.v1")
 
 import pandas as pd  # noqa: E402
 
-PERCENTILES = ROOT / "app_data" / "season=2025" / "player_season_percentiles.parquet"
+SEASON_FOLDERS = sorted((ROOT / "app_data").glob("season=*"))
+# The newest exported season is the one the page opens on.
+LATEST = int(SEASON_FOLDERS[-1].name.removeprefix("season=")) if SEASON_FOLDERS else 0
+PERCENTILES = ROOT / "app_data" / f"season={LATEST}" / "player_season_percentiles.parquet"
 
 
 def open_compare():
@@ -78,7 +81,7 @@ def test_a_window_can_be_compared_with_a_season_and_with_another_window():
     app = open_compare()
     assert "Last 3 seasons" in app.selectbox(key="season_a").options
     app.selectbox(key="season_a").set_value("window_3").run()
-    app.selectbox(key="season_b").set_value(2025).run()  # the second player is shown over the season of PERCENTILES
+    app.selectbox(key="season_b").set_value(LATEST).run()  # the second player is shown over the season of PERCENTILES
     app.selectbox(key="player_a").select(first).run()
     app.selectbox(key="player_b").select(second).run()
     assert not app.exception, [e.value for e in app.exception]

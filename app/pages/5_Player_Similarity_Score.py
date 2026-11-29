@@ -33,9 +33,11 @@ season = season_column.selectbox(
     disabled=size is not None or every_season,
 )
 if size is not None:
-    season = max(settings.SEASONS)
-    window_seasons = sorted(settings.SEASONS)[-size:]
-    window_text = f"{settings.season_label(window_seasons[0])} to {settings.season_label(window_seasons[-1])}"
+    # The window table says which season it ends at (the last full season while the current one is in progress).
+    window_percentiles = loaders.load_window_percentiles(size)
+    season = int(window_percentiles["season"].iloc[0])
+    in_window = similar_view.window_seasons(settings.SEASONS, season, size)
+    window_text = f"{settings.season_label(in_window[0])} to {settings.season_label(in_window[-1])}"
 # A window lists everyone in the window's table, whichever seasons he played. The all-seasons mode lists every player of
 # every season (so a player who has left the league can be picked); a single season lists that season's players.
 if every_season:
@@ -45,7 +47,7 @@ if every_season:
     }
     options = similar_view.season_player_options(by_season, settings.season_label)
 else:
-    names = loaders.load_percentiles(season) if size is None else loaders.load_window_percentiles(size)
+    names = loaders.load_percentiles(season) if size is None else window_percentiles
     options = similar_view.player_options(names, similarity, season, mode)
 chosen = player_column.selectbox(
     "Player", list(options), format_func=options.get, index=None, placeholder="Type a name", key="player"
@@ -56,15 +58,23 @@ else:
     player = chosen
 if every_season:
     st.caption(
-        f"Every skater of every season with at least {similar_view.POOL_MINUTES} minutes of 5v5 ice time is listed, "
-        "each season on its own, so you can start from any player and year, including players no longer in the "
-        "league."
+        f"Every skater of every season is listed, each season on its own, so you can start from any player and "
+        f"year, including players no longer in the league. A finished season needs {similar_view.POOL_MINUTES} "
+        "minutes of 5v5 ice time per skater; the season in progress has no minimum."
     )
 elif size is None:
-    st.caption(
-        f"Only skaters with at least {similar_view.POOL_MINUTES} minutes of 5v5 ice time in a season are listed: "
-        "with less, their percentiles rest on too little play to compare."
-    )
+    minimum = similar_view.pool_minimum(names)
+    if minimum is not None and minimum < similar_view.POOL_MINUTES:
+        st.caption(
+            f"This season is still in progress, so every skater is listed, however little he has played. Skaters "
+            f"with under {similar_view.SMALL_SAMPLE_MINUTES} minutes of 5v5 are marked as a small sample: their "
+            "percentiles rest on too little play to trust."
+        )
+    else:
+        st.caption(
+            f"Only skaters with at least {similar_view.POOL_MINUTES} minutes of 5v5 ice time in a season are listed: "
+            "with less, their percentiles rest on too little play to compare."
+        )
 else:
     st.caption(
         f"Each skater's last {size} seasons ({window_text}) are added together and ranked as one. Only skaters with "
@@ -93,7 +103,13 @@ else:
         "in his own year. A player's own other seasons are never matches."
     )
 
-table = similar_view.display_table(found, settings.season_label if size is None else lambda _: window_text)
+if size is None:
+    played = {int(each): loaders.load_percentiles(int(each)) for each in found["other_season"].unique()}
+else:
+    played = {season: window_percentiles}
+table = similar_view.display_table(
+    found, settings.season_label if size is None else lambda _: window_text, similar_view.minutes_lookup(played)
+)
 if size is None:
     event = st.dataframe(
         similar_view.styled(table),
@@ -104,6 +120,11 @@ if size is None:
     )
 else:
     st.dataframe(similar_view.styled(table), height=ROW_HEIGHT * (len(table) + 1) + 2)
+if similar_view.NOTE_COLUMN in table.columns:
+    st.caption(
+        f"**Small sample**: under {similar_view.SMALL_SAMPLE_MINUTES} minutes of 5v5 ice time, so that player's "
+        "percentiles, and the match, are less reliable."
+    )
 st.caption(
     "**Similarity** is 100 minus the average gap between the two players' percentiles across five categories, so 100 "
     "is identical and 90 means about 10 percentile points apart. The five columns after it are the gap in each "

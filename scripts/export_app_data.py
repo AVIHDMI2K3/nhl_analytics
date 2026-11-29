@@ -24,7 +24,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 METRICS_ROOT = REPO_ROOT / "data" / "metrics"
 APP_DATA_ROOT = REPO_ROOT / "app_data"
-DEFAULT_SEASONS = (2023, 2024, 2025)
+DEFAULT_SEASONS = (2023, 2024, 2025, 2026)
 SEASON_TABLES = (
     "player_season_app",
     "goalie_season_display",

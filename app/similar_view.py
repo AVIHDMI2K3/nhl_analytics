@@ -32,8 +32,14 @@ BANDS = (
     (30, 60, (190, 100, 0), (208, 130, 0)),
     (60, 100, (92, 152, 30), (24, 140, 74)),
 )
-# Only skaters with at least this many minutes of 5v5 ice time in a season have similarity entries (the ranking pool).
+# Skaters of a finished season need at least this many minutes of 5v5 ice time to have similarity entries (the pool).
 POOL_MINUTES = 600
+# The season in progress has no such minimum, so a skater with less than this many minutes is marked as a small sample:
+# his percentiles rest on too little play to trust.
+SMALL_SAMPLE_MINUTES = 200
+SMALL_SAMPLE_NOTE = "small sample"
+MINUTES_COLUMN = "5v5 min"
+NOTE_COLUMN = "Note"
 
 
 def mode_label(mode):
@@ -51,16 +57,49 @@ def mode_options(similarity):
     return {mode: mode_label(mode) for mode in modes}
 
 
+def is_small_sample(minutes):
+    """True when a skater's 5v5 minutes are known and below SMALL_SAMPLE_MINUTES."""
+    return minutes is not None and not pd.isna(minutes) and minutes < SMALL_SAMPLE_MINUTES
+
+
+def minutes_by_player(percentiles):
+    """{player_id: minutes of 5v5} from a percentile table (it has one row per player and stat)."""
+    players = compare_view.one_per_player(percentiles)
+    return dict(zip(players["player_id"].astype(int), players["minutes_5v5"], strict=True))
+
+
+def minutes_lookup(percentiles_by_season):
+    """{(season, player_id): minutes of 5v5} from {season: percentile table}, for the minutes column of the matches."""
+    return {
+        (int(season), player_id): minutes
+        for season, percentiles in percentiles_by_season.items()
+        for player_id, minutes in minutes_by_player(percentiles).items()
+    }
+
+
+def pool_minimum(percentiles):
+    """The fewest minutes of 5v5 of any skater in the ranking pool, or None when the pool is empty. Below POOL_MINUTES
+    it means the season is in progress and has no minimum."""
+    pool = percentiles.loc[percentiles["in_pool"], "minutes_5v5"]
+    return None if pool.empty else float(pool.min())
+
+
+def window_seasons(seasons, last, size):
+    """The seasons a window of `size` seasons ending at `last` adds together, oldest first."""
+    return sorted(season for season in seasons if season <= last)[-size:]
+
+
 def player_options(percentiles, similarity, season, mode=None):
     """{player_id: "Name (TEAMS, position)"} for the picker: the players of that season's percentile table who have
     entries in the similarity table (in `mode`, any mode when None). A player below the ranking pool's minimum has
-    none, so he is not listed."""
+    none, so he is not listed. A skater with little ice time (the season in progress) is marked as a small sample."""
     chosen = similarity["season"] == season
     if mode is not None:
         chosen &= similarity["mode"] == mode
     entered = set(similarity.loc[chosen, "player_id"])
+    minutes = minutes_by_player(percentiles)
     return {
-        player_id: label
+        player_id: label + (f" [{SMALL_SAMPLE_NOTE}]" if is_small_sample(minutes.get(player_id)) else "")
         for player_id, label in compare_view.player_options(percentiles).items()
         if player_id in entered
     }
@@ -86,21 +125,30 @@ def matches(similarity, season, player_id, mode):
     return chosen.sort_values("rank", kind="stable").reset_index(drop=True)
 
 
-def display_table(found, season_label):
+def display_table(found, season_label, minutes=None):
     """The table the page shows: rank (as the index), the match's name, season, team and position, the similarity
-    score and the gap in each category (smaller is more alike; empty when a category could not be compared)."""
-    table = pd.DataFrame(
-        {
-            "Rank": found["rank"].to_numpy(),
-            "Player": found["other_name"].to_numpy(),
-            "Season": [season_label(season) for season in found["other_season"]],
-            "Team": found["other_team"].to_numpy(),
-            "Pos": found["other_position"].to_numpy(),
-            "Similarity": found["similarity"].to_numpy(),
-            **{label: found[f"gap_{key}"].to_numpy() for key, label in CATEGORIES},
-        }
-    )
-    return table.set_index("Rank")
+    score and the gap in each category (smaller is more alike; empty when a category could not be compared).
+    `minutes` ({(season, player_id): minutes of 5v5}, see minutes_lookup) adds the match's 5v5 minutes after his
+    position, and a Note column at the end when some match is a small sample."""
+    columns = {
+        "Rank": found["rank"].to_numpy(),
+        "Player": found["other_name"].to_numpy(),
+        "Season": [season_label(season) for season in found["other_season"]],
+        "Team": found["other_team"].to_numpy(),
+        "Pos": found["other_position"].to_numpy(),
+    }
+    played = None
+    if minutes is not None:
+        played = [
+            minutes.get((int(season), int(player_id)))
+            for season, player_id in zip(found["other_season"], found["other_player_id"], strict=True)
+        ]
+        columns[MINUTES_COLUMN] = [float("nan") if value is None else value for value in played]
+    columns["Similarity"] = found["similarity"].to_numpy()
+    columns.update({label: found[f"gap_{key}"].to_numpy() for key, label in CATEGORIES})
+    if played is not None and any(is_small_sample(value) for value in played):
+        columns[NOTE_COLUMN] = [SMALL_SAMPLE_NOTE if is_small_sample(value) else "" for value in played]
+    return pd.DataFrame(columns).set_index("Rank")
 
 
 def similarity_style(value):
@@ -118,7 +166,10 @@ def styled(table):
     """The table with the similarity score colored and every number to one decimal (an empty gap shown as a dash).
     Colored by hand: pandas' own gradient needs matplotlib, which the deployed app does not install."""
     numbers = ["Similarity", *(label for _, label in CATEGORIES)]
-    return table.style.map(similarity_style, subset=["Similarity"]).format(dict.fromkeys(numbers, "{:.1f}"), na_rep="-")
+    formats = dict.fromkeys(numbers, "{:.1f}")
+    if MINUTES_COLUMN in table.columns:
+        formats[MINUTES_COLUMN] = "{:.0f}"
+    return table.style.map(similarity_style, subset=["Similarity"]).format(formats, na_rep="-")
 
 
 def chosen_match(found, rows):

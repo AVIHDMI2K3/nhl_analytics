@@ -187,3 +187,86 @@ def test_chosen_match_is_none_without_a_click_or_with_a_stale_one(similarity):
     found = sv.matches(similarity, 2025, 1, "all_seasons")
     assert sv.chosen_match(found, []) is None
     assert sv.chosen_match(found, [len(found)]) is None
+
+
+def minutes_frame(minutes_by_player):
+    """A percentile table (one row per player is enough) with the given 5v5 minutes."""
+    return pd.DataFrame(
+        [
+            {
+                "player_id": player_id,
+                "name": f"P{player_id}",
+                "position": "C",
+                "position_group": "F",
+                "teams": "TOR",
+                "minutes_5v5": minutes,
+                "in_pool": True,
+            }
+            for player_id, minutes in minutes_by_player.items()
+        ]
+    )
+
+
+def test_a_skater_with_little_ice_time_is_marked_in_the_picker():
+    table = minutes_frame({1: 900.0, 2: 26.0, 3: 200.0})
+    entered = pd.DataFrame([entry_row(2026, player_id, "same_season", 1, 9, 80.0) for player_id in (1, 2, 3)])
+    options = sv.player_options(table, entered, 2026)
+    assert options[1] == "P1 (TOR, C)"
+    assert options[2] == "P2 (TOR, C) [small sample]"
+    assert options[3] == "P3 (TOR, C)"  # exactly the threshold is not small
+
+
+def test_the_pool_minimum_tells_a_season_in_progress_from_a_finished_one():
+    finished = minutes_frame({1: 900.0, 2: 650.0})
+    assert sv.pool_minimum(finished) == 650.0
+    in_progress = minutes_frame({1: 400.0, 2: 26.0})
+    assert sv.pool_minimum(in_progress) == 26.0
+    assert sv.pool_minimum(in_progress.assign(in_pool=False)) is None
+
+
+def test_the_minutes_lookup_is_keyed_by_season_and_player():
+    lookup = sv.minutes_lookup({2025: minutes_frame({1: 900.0}), 2026: minutes_frame({1: 150.0, 2: 30.0})})
+    assert lookup == {(2025, 1): 900.0, (2026, 1): 150.0, (2026, 2): 30.0}
+
+
+def test_the_matches_table_shows_minutes_and_notes_a_small_sample():
+    found = pd.DataFrame(
+        [
+            entry_row(2026, 1, "same_season", 1, 2, 90.0),
+            entry_row(2026, 1, "same_season", 2, 3, 80.0),
+        ]
+    )
+    minutes = {(2026, 2): 26.0, (2026, 3): 400.0}
+    table = sv.display_table(found, lambda season: str(season), minutes)
+    assert list(table.columns)[:5] == ["Player", "Season", "Team", "Pos", "5v5 min"]
+    assert list(table["5v5 min"]) == [26.0, 400.0]
+    assert list(table["Note"]) == ["small sample", ""]
+    styled = sv.styled(table)
+    assert "26" in styled.to_html() and "26.0<" not in styled.to_html()  # minutes are shown whole
+
+
+def test_without_a_small_sample_the_matches_table_has_no_note_column():
+    found = pd.DataFrame([entry_row(2026, 1, "same_season", 1, 2, 90.0)])
+    table = sv.display_table(found, str, {(2026, 2): 500.0})
+    assert "Note" not in table.columns
+    assert "5v5 min" in table.columns
+
+
+def test_a_match_with_unknown_minutes_is_not_called_a_small_sample():
+    found = pd.DataFrame([entry_row(2026, 1, "same_season", 1, 2, 90.0)])
+    table = sv.display_table(found, str, {})
+    assert pd.isna(table["5v5 min"].iloc[0])
+    assert "Note" not in table.columns
+
+
+def test_the_table_without_minutes_is_unchanged():
+    found = pd.DataFrame([entry_row(2026, 1, "same_season", 1, 2, 90.0)])
+    table = sv.display_table(found, str)
+    gaps = [label for _, label in sv.CATEGORIES]
+    assert list(table.columns) == ["Player", "Season", "Team", "Pos", "Similarity", *gaps]
+
+
+def test_a_window_is_the_seasons_up_to_its_last_one():
+    assert sv.window_seasons((2026, 2025, 2024, 2023), 2025, 3) == [2023, 2024, 2025]
+    assert sv.window_seasons((2026, 2025, 2024, 2023), 2026, 3) == [2024, 2025, 2026]
+    assert sv.window_seasons((2025, 2024), 2025, 3) == [2024, 2025]  # fewer seasons than the window asks for

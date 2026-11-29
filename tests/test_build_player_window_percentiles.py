@@ -90,3 +90,18 @@ def test_the_rows_fit_the_window_table_layout(metrics):
     names = [field.name for field in build.WINDOW_SCHEMA]
     assert set(rows[0]) == set(names)
     pa.Table.from_pylist(rows, schema=build.WINDOW_SCHEMA)
+
+
+def test_a_window_can_end_at_an_earlier_season(metrics):
+    write_season(metrics, 2026, {1: 50, 4: 20})  # a season in progress
+    seasons, rows = build.build_window(metrics, 2, through=2025)
+    assert seasons == [2024, 2025]
+    assert {r["season"] for r in rows} == {2025}
+    assert 4 not in {r["player_id"] for r in rows}  # nobody who only played the later season
+    seasons, _ = build.build_window(metrics, 2)
+    assert seasons == [2025, 2026]  # without --through the window ends at the latest season
+
+
+def test_a_window_cannot_reach_back_past_the_first_season(metrics):
+    with pytest.raises(SystemExit, match="needs 3 seasons"):
+        build.build_window(metrics, 3, through=2024)

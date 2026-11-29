@@ -6,7 +6,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 APP_DATA_ROOT = REPO_ROOT / "app_data"
 
 # A season is coded by the year it starts in (2025 is 2025-26). Newest first, which is the order the app lists them.
-SEASONS = (2025, 2024, 2023)
+# The newest, 2026, is in progress (updated weekly) and has no minimum of 5v5 minutes.
+SEASONS = (2026, 2025, 2024, 2023)
 
 DEFAULT_MIN_MINUTES_5V5 = 0
 DEFAULT_MIN_GAMES_GOALIE = 10

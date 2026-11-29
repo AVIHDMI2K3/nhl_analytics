@@ -173,8 +173,8 @@ check from memory (2023-24 and 2024-25).
 ## Power play and shorthanded
 
 `player_season_special_teams` takes the strength of each goal and shot from the NHL's `situationCode` on
-the event (every game) and time on ice and on-ice goals from our shifts (games with shift data only; 57
-games in 2024 have none). Checked with `scripts/check_player_special_teams.py` against the NHL's skater
+the event (every game) and time on ice and on-ice goals from our shifts (every game has shifts since the 57
+games of 2024 were filled from the HTML reports, see "Games without API shifts"). Checked with `scripts/check_player_special_teams.py` against the NHL's skater
 power-play and penalty-kill reports, and with `scripts/diagnose_special_teams_goals.py` against the
 goalies' boxscore numbers game by game.
 
@@ -313,7 +313,20 @@ agrees with the code at 99.86-99.91% of shot attempts.
   is not part of it and has no similarity list. A skater who was injured or traded can fall below it.
 - **Hits, blocks, takeaways and giveaways are counted by each arena's scorers**, so they differ from rink to rink and
   the league totals of giveaways and takeaways moved sharply between seasons (see "Other counting stats"). Percentiles
-  within a season soften this but do not remove it. These stats are in the physical category of the similarity.
+  within a season soften this but do not remove it. These stats are in the physical category of the similarity (but not
+  in a window of seasons, see below).
+- **Windows of seasons** (the last 3 seasons together; `windows.py`). Each skater's counts are added over the window and
+  every rate, percentage and relative stat is worked out again from the sums, never by averaging seasons, so a season
+  with little ice time weighs less. A traded player's combined row of each season is used. Skaters are ranked against
+  the other skaters' sums, and a skater is in the pool with at least 600 minutes of 5v5 over the whole window, however
+  many of its seasons he played (`seasons_played` says how many; a player who missed a season is still in). The team
+  shown is the one of his latest season ("TOT" if he was traded in it). **Giveaways and takeaways are left out of a
+  window**, because adding seasons would mix two counting habits (see "Other counting stats"); no official reason for
+  the jump between 2023-24 and 2024-25 was found, only fan speculation about a changed definition or scoring practice.
+  The physical category of a window therefore rests on hits and blocks. Those two also fell, but gradually: average
+  per-60 rates of the skaters in the pool went from 4.62 to 4.31 to 4.12 (hits) and 3.12 to 3.01 to 2.80 (blocks)
+  across the three seasons, against 6.16, 5.77 and 5.68 for shots on goal and a flat 0.64, 0.63 and 0.65 for goals, so
+  they were kept; whether that drift is play or scoring is not known.
 - **Forwards and defensemen only.** Goalies are not in these tables. Forwards are one group (C, L and R together) because
   a listed center often plays wing.
 - **All situations and 5v5 are mixed.** Goals, assists, points, shots, hits, blocks, takeaways and giveaways per 60 are

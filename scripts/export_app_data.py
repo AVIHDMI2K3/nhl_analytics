@@ -4,10 +4,13 @@ Run from the repo root with the `nhl` conda environment active, after the metric
 
     python scripts/export_app_data.py
     python scripts/export_app_data.py --seasons 2024 2025
+    python scripts/export_app_data.py --windows 3 5   (windows of the last 3 and the last 5 seasons)
+    python scripts/export_app_data.py --windows       (no windows)
 
 Reads  data/metrics/season=YYYY/<table>.parquet   (gitignored)
 Writes app_data/season=YYYY/<table>.parquet       (committed, so Streamlit Community Cloud can read it)
        app_data/player_similarity.parquet         (one file covering all seasons)
+       app_data/window=N/<table>.parquet          (the percentiles and similarity over the last N seasons)
 
 Nothing is changed on the way: files are copied as they are. A missing source table stops the export, so a
 half-empty app_data/ is never produced. Prints every file with its size and the total.
@@ -30,10 +33,12 @@ SEASON_TABLES = (
     "team_season_app",
 )
 ALL_SEASON_TABLES = ("player_similarity",)
+DEFAULT_WINDOWS = (3,)  # numbers of seasons; build them with build_player_window_percentiles.py and ..._similarity.py
+WINDOW_TABLES = ("player_window_percentiles", "player_window_similarity")
 
 
-def plan_copies(seasons, metrics_root=METRICS_ROOT, app_data_root=APP_DATA_ROOT):
-    """List of (source, destination) pairs for the given seasons."""
+def plan_copies(seasons, metrics_root=METRICS_ROOT, app_data_root=APP_DATA_ROOT, windows=()):
+    """List of (source, destination) pairs for the given seasons and the windows (numbers of seasons)."""
     pairs = []
     for season in seasons:
         for table in SEASON_TABLES:
@@ -45,12 +50,20 @@ def plan_copies(seasons, metrics_root=METRICS_ROOT, app_data_root=APP_DATA_ROOT)
             )
     for table in ALL_SEASON_TABLES:
         pairs.append((metrics_root / f"{table}.parquet", app_data_root / f"{table}.parquet"))
+    for size in windows:
+        for table in WINDOW_TABLES:
+            pairs.append(
+                (
+                    metrics_root / f"window={size}" / f"{table}.parquet",
+                    app_data_root / f"window={size}" / f"{table}.parquet",
+                )
+            )
     return pairs
 
 
-def export(seasons, metrics_root=METRICS_ROOT, app_data_root=APP_DATA_ROOT):
+def export(seasons, metrics_root=METRICS_ROOT, app_data_root=APP_DATA_ROOT, windows=()):
     """Copy every table. Returns [(destination, size in bytes)]. Raises FileNotFoundError listing missing sources."""
-    pairs = plan_copies(seasons, metrics_root, app_data_root)
+    pairs = plan_copies(seasons, metrics_root, app_data_root, windows)
     missing = [str(src) for src, _ in pairs if not src.is_file()]
     if missing:
         raise FileNotFoundError("missing source tables:\n  " + "\n  ".join(missing))
@@ -65,12 +78,15 @@ def export(seasons, metrics_root=METRICS_ROOT, app_data_root=APP_DATA_ROOT):
 def main():
     parser = argparse.ArgumentParser(description="Copy the app's tables into app_data/.")
     parser.add_argument("--seasons", type=int, nargs="+", default=list(DEFAULT_SEASONS))
+    parser.add_argument(
+        "--windows", type=int, nargs="*", default=list(DEFAULT_WINDOWS), help="numbers of seasons of the windows"
+    )
     parser.add_argument("--metrics-root", type=Path, default=METRICS_ROOT)
     parser.add_argument("--app-data-root", type=Path, default=APP_DATA_ROOT)
     args = parser.parse_args()
 
     try:
-        copied = export(args.seasons, args.metrics_root, args.app_data_root)
+        copied = export(args.seasons, args.metrics_root, args.app_data_root, args.windows)
     except FileNotFoundError as error:
         print(error)
         sys.exit(1)

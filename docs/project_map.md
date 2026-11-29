@@ -85,6 +85,14 @@ Phase 7: build the player similarity table (all seasons together).
 Phase 4.10: build the power-play and penalty-kill skater table for one season.
 - functions: `write_table`, `main`
 
+### `src/nhl_pipeline/transform/build_player_window_percentiles.py`
+Phase 7: build the skater percentile table over a window of seasons (the last --size seasons together).
+- functions: `available_seasons`, `build_window`, `main`
+
+### `src/nhl_pipeline/transform/build_player_window_similarity.py`
+Phase 7: build the player similarity table over a window of seasons (the last --size seasons together).
+- functions: `window_mode`, `build_window_similarity`, `main`
+
 ### `src/nhl_pipeline/transform/build_season_display.py`
 Phase 4.6: build the fan-facing skater and goalie season tables for one season.
 - functions: `write_table`, `full_names`, `team_abbrevs`, `main`
@@ -198,6 +206,10 @@ Phase 4.9: team season basic stats (pure logic).
 Phase 4.11: team power-play and penalty-kill numbers (pure logic, no file access).
 - functions: `prepare_penalties`, `penalty_opportunities`, `goals_by_strength`, `penalty_shot_goals`, `stint_strength`, `shorthanded_penalty_shot_goals`, `shorthanded_penalty_shot_attempts`, `build_team_game_rows`, `percent`, `build_team_season_rows`
 
+### `src/nhl_pipeline/transform/windows.py`
+Phase 7: skater stats over a window of seasons, for the percentile and similarity tables (pure logic).
+- functions: `latest_window`, `per_player`, `identity`, `combine_display`, `combine_advanced`, `build_window_percentile_rows`
+
 ### `src/nhl_pipeline/transform/zone_starts.py`
 Phase 6: zone starts of lines and defense pairs at 5v5 (pure logic, no file access).
 - functions: `faceoff_is_five_on_five`, `unit_zone_starts`, `oz_start_pct`, `season_zone_rows`
@@ -210,14 +222,14 @@ The Compare page's chart: two players as paired dots, one row per stat, on a 0-1
 
 ### `app/compare_view.py`
 The logic behind the Compare page, in plain pandas (no Streamlit or chart code): which players can be paired, and
-- functions: `group_of`, `stat_order`, `one_per_player`, `player_options`, `position_group_of`, `distinct_labels`, `comparison`, `players_outside_pool`, `side_by_side`
+- functions: `window_size`, `period_label`, `group_of`, `stat_order`, `one_per_player`, `player_options`, `position_group_of`, `distinct_labels`, `comparison`, `players_outside_pool`, `side_by_side`
 
 ### `app/Home.py`
 Home page. Run the app from the repo root with:  streamlit run app/Home.py
 
 ### `app/loaders.py`
 Loads the app's tables from app_data/. Each table is read once and kept in memory (cached) so a click on the
-- functions: `_read`, `load_players`, `load_teams`, `load_units`, `load_goalies`, `load_percentiles`, `load_similarity`
+- functions: `_read`, `load_players`, `load_teams`, `load_units`, `load_goalies`, `load_percentiles`, `window_sizes`, `load_window_percentiles`, `load_similarity`
 
 ### `app/pages/1_Players.py`
 Players page: one table of skaters or goalies for the chosen season, every stat shown, groups labeled on top.
@@ -230,7 +242,7 @@ Teams page: every team of the chosen season in one table, with stat groups label
 
 ### `app/pages/4_Player_Comparison.py`
 Player Comparison page: two skaters side by side, each stat a percentile among his position group that season.
-- functions: `pick`, `name_of`
+- functions: `periods`, `percentiles_of`, `period_name`, `pick`, `name_of`
 
 ### `app/pages/5_Player_Similarity_Score.py`
 Player Similarity Score page: the skaters whose season looks most like the chosen player's, by percentile
@@ -243,7 +255,7 @@ The one place that makes the repo's own modules importable from the app, and re-
 
 ### `app/similar_view.py`
 The logic behind the Player Similarity Score page, in plain pandas (no Streamlit): which players can be picked, which
-- functions: `mode_label`, `mode_options`, `player_options`, `matches`, `display_table`, `similarity_style`, `styled`, `chosen_match`
+- functions: `mode_label`, `mode_options`, `player_options`, `season_player_options`, `matches`, `display_table`, `similarity_style`, `styled`, `chosen_match`
 
 ### `app/table_view.py`
 The logic behind the app's tables, in plain pandas (no Streamlit): which rows to show, and how to lay the chosen
@@ -451,6 +463,16 @@ Tests for the Phase 4.3 base-table logic. A tiny made-up game, no real data.
 - tests: 17
 - functions: `shift`, `ice`, `attempt`, `tables`, `find`, `coded`
 
+### `tests/test_build_player_window_percentiles.py`
+Tests for the window percentile build. Made-up season tables written to a temporary folder, no real data.
+- tests: 5
+- functions: `display_row`, `advanced_row`, `write_season`, `metrics`
+
+### `tests/test_build_player_window_similarity.py`
+Tests for the window similarity build. Made-up percentile rows, no real data.
+- tests: 5
+- functions: `percentile_rows`, `rows_of`
+
 ### `tests/test_check_against_nst.py`
 Tests for the helpers of scripts/check_against_nst.py.
 - tests: 3
@@ -502,12 +524,12 @@ Tests for the helpers of scripts/compare_html_shifts.py.
 
 ### `tests/test_compare_page.py`
 Smoke test of the Player Comparison page: it asks for two players, then shows the chart and the table. Skipped when
-- tests: 4
+- tests: 5
 - functions: `open_compare`, `two_forwards`
 
 ### `tests/test_compare_view.py`
 Tests for app/compare_view.py.
-- tests: 12
+- tests: 15
 - functions: `player_rows`, `table`
 
 ### `tests/test_diagnose_boundary_rules.py`
@@ -582,6 +604,11 @@ Tests for the Phase 4.4 event-stat logic. A tiny made-up game, no real data.
 Tests for scripts/export_app_data.py.
 - tests: 3
 - functions: `make_sources`
+
+### `tests/test_export_app_data_windows.py`
+Tests for the window tables of scripts/export_app_data.py. Made-up files in a temporary folder, no real data.
+- tests: 5
+- functions: `write`, `window_sources`
 
 ### `tests/test_faceoffs.py`
 Tests for the faceoff logic. Made-up events, no real data.
@@ -658,12 +685,12 @@ Tests for the Phase 4.1 shot-attempt logic. A tiny made-up game, no real data.
 
 ### `tests/test_similar_page.py`
 Smoke test of the Player Similarity Score page: it asks for a player, then shows his 15 closest matches in either
-- tests: 3
+- tests: 5
 - functions: `open_similar`, `entries_of_2025`
 
 ### `tests/test_similar_view.py`
 Tests for app/similar_view.py.
-- tests: 11
+- tests: 14
 - functions: `entry_row`, `similarity`, `percentiles`, `rgb_of`
 
 ### `tests/test_similarity.py`
@@ -705,6 +732,11 @@ Tests for the team season basic stats. Made-up games and boxscore rows, no real 
 Tests for the team power-play and penalty-kill logic. Made-up games, no real data.
 - tests: 13
 - functions: `penalty`, `prepared`, `goal`, `event`
+
+### `tests/test_windows.py`
+Tests for the stats over a window of seasons. Made-up rows, no real data.
+- tests: 13
+- functions: `display_row`, `advanced_row`, `two_seasons`
 
 ### `tests/test_zone_starts.py`
 Tests for zone_starts.py. A made-up game: home team 1, away team 2 (see test_line_tables).

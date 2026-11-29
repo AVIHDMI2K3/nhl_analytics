@@ -4,7 +4,7 @@ A data pipeline and app that gives NHL fans basic and advanced stats, and the to
 
 **Live app:** https://nhl-analytics.streamlit.app/
 
-> **Status: in development (portfolio project).** The data pipeline is built: raw ingestion, staging tables, the on-ice join, the metrics, validation against Natural Stat Trick, the line and defense-pair tables, the skater percentiles and the player similarity table. The Streamlit app is live, with pages for players, lines and pairs, teams, player comparison, player similarity score and stat definitions. See [Project status](#project-status).
+> **Status: in development (portfolio project).** The data pipeline is built: raw ingestion, staging tables, the on-ice join, the metrics, validation against Natural Stat Trick, the line and defense-pair tables, the skater percentiles and the player similarity table, also over the last three seasons together. The Streamlit app is live, with pages for players, lines and pairs, teams, player comparison, player similarity score and stat definitions. See [Project status](#project-status).
 
 ## About
 
@@ -16,7 +16,7 @@ Features:
 - forward line and defense pair comparison and performance (in the app)
 - team performance (in the app)
 - player comparison, two players' percentiles across 29 stats (in the app)
-- player similarity, the 15 skaters whose season looks most like a chosen player's, with a score and a one-click comparison (in the app)
+- player similarity, the 15 skaters most like a chosen player in the same season, in any season or over the last three seasons together, with a score and a one-click comparison (in the app)
 
 The advanced stats are computed in this repository from the NHL's play-by-play events and shift charts, then checked against official boxscores and Natural Stat Trick, instead of being copied from another site. Simple totals (goals, assists, hits, time on ice and so on) are taken from the NHL boxscore, which was checked against the NHL's official game reports; stats that depend on who was on the ice are calculated here and never mixed with them in one number.
 
@@ -105,6 +105,7 @@ src/nhl_pipeline/transform/
     zone_starts.py, build_unit_zone_starts.py  faceoffs (zone starts) of lines and pairs at 5v5, in their own terms
     percentiles.py, build_player_percentiles.py   percentile ranks of skaters for the pizza charts (forwards against forwards, defensemen against defensemen, each season on its own)
     similarity.py, build_player_similarity.py  the closest skaters to each skater, same season and all seasons (equal weight per category of stats)
+    windows.py, build_player_window_percentiles.py, build_player_window_similarity.py   the same over the last N seasons added together (counts summed, rates worked out again from the sums)
     line_display.py, build_line_display.py     fan-facing line and pair table: id, label (LW-C-RW), positions, rates, zone starts; units under 20 minutes together dropped
     team_app.py, build_team_app.py             the team table the Teams page shows (pure logic, then the command-line build)
     player_app.py, build_player_app.py         the skater table the Players page shows (pure logic, then the command-line build)
@@ -139,7 +140,7 @@ app/
     shared.py           makes src/ and config/ importable from the app
 config/settings.py      app settings (seasons, default minimums)
 app_data/               the finished tables the app reads (committed)
-requirements.txt        what the deployed app needs
+app/requirements.txt    what the deployed app needs
 docs/
     metrics.md          what each stat means and how it is calculated
     data_notes.md       where our numbers differ from the NHL's, why, and how each case is handled
@@ -244,6 +245,14 @@ python src/nhl_pipeline/transform/build_player_percentiles.py --season 2023
 python src/nhl_pipeline/transform/build_player_similarity.py
 ```
 
+To rank each skater over the last few seasons together, build the window tables after the percentiles of every season (`--size 3` is the last three seasons; a window needs that many seasons built), then copy everything the app reads into `app_data/`:
+
+```
+python src/nhl_pipeline/transform/build_player_window_percentiles.py --size 3
+python src/nhl_pipeline/transform/build_player_window_similarity.py --size 3
+python scripts/export_app_data.py
+```
+
 | Table | One row per | Contents |
 | --- | --- | --- |
 | `shot_attempts` | shot attempt | goals, shots on goal, misses and blocks with the shooter, coordinates, score and who was on the ice |
@@ -272,8 +281,8 @@ Each table has a check script in `scripts/` (for example `python scripts/check_t
 | 4 | Metrics (Corsi, Fenwick, rates, relative stats) | In progress. Built for all three seasons: shot attempts, stints, base tables, skater season totals and display table, advanced on-ice tables for players and teams, team basic stats. Skater season totals match the NHL's skater report for every skater (games played and time on ice), and goalie season totals match the NHL's goalie summary for every goalie (record, shots, saves, goals against, shutouts, time on ice). Skater power-play and penalty-kill stats are built (power-play goals, assists and points match the NHL's reports for every skater). Team power-play and penalty-kill percentages are built (within 0.5 points of the NHL's for every team). Skater faceoff counts and percentages are built (counts and percentages match the NHL's faceoff report for every skater, in total, by strength and by zone). Phase 4 is complete except the stats that need the xG model (high-danger goalie stats), which come in Phase 9, after the first version of the app is deployed |
 | 5 | Validation against boxscores and Natural Stat Trick | Done for all three seasons. Boxscore and the NHL's reports were checked in earlier phases. Against Natural Stat Trick (skaters and teams, all situations and 5v5): league totals of shot attempts match within 0.01% for skaters and 0.03% for teams, team time on ice within 0.1 minute for 94-100% of teams, goals exact for 95-99% of skaters, and 72-78% of skaters are within 2 shot attempts of NST. The 57 games of 2024-25 with no API shifts were filled from the NHL's HTML reports. Remaining differences and their causes are in [`docs/data_notes.md`](docs/data_notes.md) |
 | 6 | Line and defense-pair analysis | Done for all three seasons. Forward lines and defense pairs at 5v5 with time together, shot attempts, goals, percentages, per-60 rates and zone starts. A line or pair is found for 98.6-99.0% of 5v5 time and 99.4-99.6% of 5v5 faceoffs, and the units add up to the skaters' 5v5 totals with no violations. The fan-facing table keeps units with at least 20 minutes together. Limits are in [`docs/data_notes.md`](docs/data_notes.md) |
-| 7 | Player comparison and similarity | Data tables done for all three seasons: percentile ranks of every skater in 29 stats (forwards against forwards, defensemen against defensemen, each season ranked on its own, among the 195-351 skaters per group with at least 600 minutes of 5v5) and the 15 closest skaters of each pool skater, in the same season and across seasons. The comparison chart and the similarity page are in the app (Phase 8); a pizza chart may follow. Limits are in [`docs/data_notes.md`](docs/data_notes.md) |
-| 8 | App (Streamlit) and deployment of version 1 (Corsi, shots and goals; no xG) | In progress. Deployed on Streamlit Community Cloud at https://nhl-analytics.streamlit.app/ with Home, Players (with a per-team breakdown for traded players), Lines and Pairs, Teams, Player Comparison (two players' percentiles on a paired-dot chart), Player Similarity Score (the 15 closest skaters with a colored score, and a button into the comparison) and Stat definitions, checked by automated tests and GitHub Actions on Linux. Similarity over a window of several seasons is next |
+| 7 | Player comparison and similarity | Data tables done for all three seasons: percentile ranks of every skater in 29 stats (forwards against forwards, defensemen against defensemen, each season ranked on its own, among the 195-351 skaters per group with at least 600 minutes of 5v5) and the 15 closest skaters of each pool skater, in the same season and across seasons. The same two tables over the last three seasons added together are built too (a skater needs 600 minutes of 5v5 over the whole window, and giveaways and takeaways are left out). The comparison chart and the similarity page are in the app (Phase 8); a pizza chart may follow. Limits are in [`docs/data_notes.md`](docs/data_notes.md) |
+| 8 | App (Streamlit) and deployment of version 1 (Corsi, shots and goals; no xG) | In progress. Deployed on Streamlit Community Cloud at https://nhl-analytics.streamlit.app/ with Home, Players (with a per-team breakdown for traded players), Lines and Pairs, Teams, Player Comparison (two players' percentiles on a paired-dot chart), Player Similarity Score (the 15 closest skaters with a colored score, and a button into the comparison) and Stat definitions, checked by automated tests and GitHub Actions on Linux. Both pages also work over the last three seasons together. Earlier seasons and the current season are next |
 | 9 | xG model, then high-danger and goalie stats, added to the app as version 2 | Planned |
 
 Findings so far:

@@ -65,3 +65,26 @@ def test_the_same_player_twice_in_one_season_is_not_compared():
     assert not app.exception, [e.value for e in app.exception]
     assert len(app.warning) == 1
     assert len(app.dataframe) == 0
+
+
+def test_a_window_can_be_compared_with_a_season_and_with_another_window():
+    window = ROOT / "app_data" / "window=3" / "player_window_percentiles.parquet"
+    if not window.is_file():
+        pytest.skip("no window table in app_data/ yet")
+    in_window = pd.read_parquet(window, partitioning=None).drop_duplicates("player_id")
+    in_season = pd.read_parquet(PERCENTILES, partitioning=None).drop_duplicates("player_id")
+    both = in_window[in_window["player_id"].isin(in_season["player_id"]) & (in_window["position_group"] == "F")]
+    first, second = int(both["player_id"].iloc[0]), int(both["player_id"].iloc[1])
+    app = open_compare()
+    assert "Last 3 seasons" in app.selectbox(key="season_a").options
+    app.selectbox(key="season_a").set_value("window_3").run()
+    app.selectbox(key="season_b").set_value(2025).run()  # the second player is shown over the season of PERCENTILES
+    app.selectbox(key="player_a").select(first).run()
+    app.selectbox(key="player_b").select(second).run()
+    assert not app.exception, [e.value for e in app.exception]
+    assert len(app.dataframe) == 1
+    assert len(app.dataframe[0].value) == 29  # a stat the window leaves out is a row with dashes
+    app.selectbox(key="season_b").set_value("window_3").run()
+    app.selectbox(key="player_b").select(second).run()
+    assert not app.exception, [e.value for e in app.exception]
+    assert len(app.dataframe[0].value) == 27

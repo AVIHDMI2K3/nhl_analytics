@@ -77,6 +77,33 @@ def table():
     )
 
 
+def test_window_size_reads_the_number_of_seasons_of_a_window():
+    assert cv.window_size("window_3") == 3
+    assert cv.window_size("window_10") == 10
+    assert cv.window_size("same_season") is None
+    assert cv.window_size(2025) is None
+
+
+def test_period_label_names_a_season_or_a_window():
+    assert cv.period_label(2025, lambda season: f"S{season}") == "S2025"
+    assert cv.period_label("window_3", lambda season: f"S{season}") == "Last 3 seasons"
+
+
+def test_a_window_without_some_stats_can_be_compared_with_a_season(table):
+    window = table[table["stat"] != "ca_per_60"]  # a window table lacks the stats it leaves out
+    frame = cv.comparison(window, 1, "Marner (window)", table, 2, "Matthews (season)")
+    assert len(frame[frame["stat"] == "ca_per_60"]) == 1  # only the second player has it
+    wide = cv.side_by_side(frame, "Marner (window)", "Matthews (season)")
+    assert "ca_per_60 label" in wide.index.get_level_values("Stat")
+    assert pd.isna(wide.loc[("Shot attempts (5v5)", "ca_per_60 label"), ("Marner (window)", "Percentile")])
+    reverse = cv.side_by_side(
+        cv.comparison(table, 2, "Matthews (season)", window, 1, "Marner (window)"),
+        "Matthews (season)",
+        "Marner (window)",
+    )
+    assert not reverse.index.get_level_values("Stat").isna().any()
+
+
 def test_groups_cover_every_percentile_stat_once():
     listed = [stat for _, stats in cv.GROUPS for stat in stats]
     assert len(listed) == len(set(listed))

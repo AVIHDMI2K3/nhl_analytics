@@ -38,6 +38,9 @@ POOL_MINUTES = 600
 
 def mode_label(mode):
     """The name of a similarity mode for the page; a mode the page does not know is shown as its own words."""
+    size = compare_view.window_size(mode)
+    if size is not None:
+        return f"Last {size} seasons"
     return MODE_LABELS.get(mode, mode.replace("_", " ").capitalize())
 
 
@@ -48,15 +51,31 @@ def mode_options(similarity):
     return {mode: mode_label(mode) for mode in modes}
 
 
-def player_options(percentiles, similarity, season):
+def player_options(percentiles, similarity, season, mode=None):
     """{player_id: "Name (TEAMS, position)"} for the picker: the players of that season's percentile table who have
-    entries in the similarity table. A player below the ranking pool's minimum has none, so he is not listed."""
-    entered = set(similarity.loc[similarity["season"] == season, "player_id"])
+    entries in the similarity table (in `mode`, any mode when None). A player below the ranking pool's minimum has
+    none, so he is not listed."""
+    chosen = similarity["season"] == season
+    if mode is not None:
+        chosen &= similarity["mode"] == mode
+    entered = set(similarity.loc[chosen, "player_id"])
     return {
         player_id: label
         for player_id, label in compare_view.player_options(percentiles).items()
         if player_id in entered
     }
+
+
+def season_player_options(options_by_season, season_label):
+    """{(season, player_id): "Name (TEAMS, position) - 2023-24"} for the picker of the all-seasons mode: every player of
+    every season that has entries, by name and then season, so a player who left the league can be picked too.
+    `options_by_season` is {season: the player_options of that season}."""
+    rows = sorted(
+        (label, season, player_id)
+        for season, options in options_by_season.items()
+        for player_id, label in options.items()
+    )
+    return {(season, player_id): f"{label} - {season_label(season)}" for label, season, player_id in rows}
 
 
 def matches(similarity, season, player_id, mode):

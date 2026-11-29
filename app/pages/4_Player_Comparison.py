@@ -14,17 +14,32 @@ st.set_page_config(page_title="Player Comparison - NHL Analytics", layout="wide"
 st.title("Player Comparison")
 st.caption(
     "Pick two skaters of the same position group. Each stat is a percentile: how the player ranks among forwards (or "
-    "among defensemen) in his season, where 100 is the best and 50 the middle. Each player has his own season, so "
-    "you can compare two players in one season, or one player in two different seasons."
+    "among defensemen) in his season, where 100 is the best and 50 the middle. Each player has his own season (or "
+    "the last few seasons added together), so you can compare two players in one season, or one player in two "
+    "different seasons."
 )
 
 
+def periods():
+    """What a player can be shown over: each season, then each window of seasons that has been built."""
+    return [*settings.SEASONS, *(f"window_{size}" for size in loaders.window_sizes())]
+
+
+def percentiles_of(period):
+    size = compare_view.window_size(period)
+    return loaders.load_percentiles(period) if size is None else loaders.load_window_percentiles(size)
+
+
+def period_name(period):
+    return compare_view.period_label(period, settings.season_label)
+
+
 def pick(title, key, position_group=None):
-    """One player's pickers: a season, then a player of that season (type to search). Returns the season, that
-    season's percentile table and the player's id, which is None until one is chosen."""
+    """One player's pickers: a season or window, then a player of it (type to search). Returns the period, its
+    percentile table and the player's id, which is None until one is chosen."""
     st.subheader(title)
-    season = st.selectbox("Season", settings.SEASONS, format_func=settings.season_label, key=f"season_{key}")
-    table = loaders.load_percentiles(season)
+    season = st.selectbox("Season", periods(), format_func=period_name, key=f"season_{key}")
+    table = percentiles_of(season)
     options = compare_view.player_options(table, position_group)
     player = st.selectbox(
         "Player", list(options), format_func=options.get, index=None, placeholder="Type a name", key=f"player_{key}"
@@ -52,16 +67,22 @@ if (player_a, season_a) == (player_b, season_b):
     st.warning("Choose two different players, or the same player in two different seasons.")
     st.stop()
 
-label_a = f"{name_of(table_a, player_a)} ({settings.season_label(season_a)})"
-label_b = f"{name_of(table_b, player_b)} ({settings.season_label(season_b)})"
+label_a = f"{name_of(table_a, player_a)} ({period_name(season_a)})"
+label_b = f"{name_of(table_b, player_b)} ({period_name(season_b)})"
 label_a, label_b = compare_view.distinct_labels(label_a, label_b)
 frame = compare_view.comparison(table_a, player_a, label_a, table_b, player_b, label_b)
 
 outside = compare_view.players_outside_pool(frame)
 if outside:
     st.warning(
-        f"{' and '.join(outside)}: under {POOL_MINUTES} minutes of 5v5 ice time that season. The percentile ranks "
-        "him against players who played more, but on little ice time, so it can swing a lot."
+        f"{' and '.join(outside)}: under {POOL_MINUTES} minutes of 5v5 ice time in the period shown. The percentile "
+        "ranks him against players who played more, but on little ice time, so it can swing a lot."
+    )
+if compare_view.window_size(season_a) is not None or compare_view.window_size(season_b) is not None:
+    st.caption(
+        "Over several seasons a player's counts are added together and the rates worked out from the sums, then ranked "
+        "against the other players' sums. Giveaways and takeaways are not shown for them: the NHL's counts of those "
+        "changed sharply between seasons, so adding seasons together would not be fair."
     )
 
 st.altair_chart(compare_chart.paired_dots(frame, label_a, label_b, compare_view.POSITION_GROUP_NAMES[group]))

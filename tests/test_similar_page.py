@@ -53,4 +53,32 @@ def test_a_player_shows_fifteen_matches_in_each_mode():
     assert len(app.button) == 0
     app.radio(key="mode").set_value("all_seasons").run()
     assert not app.exception, [e.value for e in app.exception]
+    # In this mode the picker lists every player of every season, and each choice is a (season, player id) pair.
+    app.selectbox(key="player").select((2025, player_id)).run()
+    assert not app.exception, [e.value for e in app.exception]
     assert len(app.dataframe[0].value) == 15
+
+
+def test_all_seasons_lists_every_player_of_every_season():
+    table = pd.read_parquet(SIMILARITY, partitioning=None)
+    entries = table[table["mode"] == "all_seasons"].drop_duplicates(["season", "player_id"])
+    app = open_similar()
+    app.radio(key="mode").set_value("all_seasons").run()
+    assert not app.exception, [e.value for e in app.exception]
+    assert len(app.selectbox(key="player").options) == len(entries)
+
+
+def test_a_window_mode_lists_its_own_players_and_shows_fifteen_matches():
+    app = open_similar()
+    if "Last 3 seasons" not in app.radio(key="mode").options:
+        pytest.skip("no window similarity table in app_data/ yet")
+    app.radio(key="mode").set_value("window_3").run()
+    assert not app.exception, [e.value for e in app.exception]
+    table = pd.read_parquet(SIMILARITY.parent / "window=3" / "player_window_similarity.parquet", partitioning=None)
+    window_players = table.drop_duplicates("player_id")
+    assert len(app.selectbox(key="player").options) == len(window_players)  # everyone in the window, any seasons
+    app.selectbox(key="player").select(int(window_players["player_id"].iloc[0])).run()
+    assert not app.exception, [e.value for e in app.exception]
+    assert len(app.dataframe) == 1
+    assert len(app.dataframe[0].value) == 15
+    assert len(app.button) == 0

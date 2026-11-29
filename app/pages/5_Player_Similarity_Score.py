@@ -21,16 +21,56 @@ similarity = loaders.load_similarity()
 modes = similar_view.mode_options(similarity)
 
 season_column, player_column, mode_column = st.columns([1, 3, 3])
-season = season_column.selectbox("Season", settings.SEASONS, format_func=settings.season_label, key="season")
-options = similar_view.player_options(loaders.load_percentiles(season), similarity, season)
-player = player_column.selectbox(
+# The mode is made first because it decides the season (a window ends at the latest season) and who can be picked.
+mode = mode_column.radio("Look for matches in", list(modes), format_func=modes.get, horizontal=True, key="mode")
+size = compare_view.window_size(mode)
+every_season = mode == "all_seasons"
+season = season_column.selectbox(
+    "Season",
+    settings.SEASONS,
+    format_func=settings.season_label,
+    key="season",
+    disabled=size is not None or every_season,
+)
+if size is not None:
+    season = max(settings.SEASONS)
+    window_seasons = sorted(settings.SEASONS)[-size:]
+    window_text = f"{settings.season_label(window_seasons[0])} to {settings.season_label(window_seasons[-1])}"
+# A window lists everyone in the window's table, whichever seasons he played. The all-seasons mode lists every player of
+# every season (so a player who has left the league can be picked); a single season lists that season's players.
+if every_season:
+    by_season = {
+        each: similar_view.player_options(loaders.load_percentiles(each), similarity, each, mode)
+        for each in settings.SEASONS
+    }
+    options = similar_view.season_player_options(by_season, settings.season_label)
+else:
+    names = loaders.load_percentiles(season) if size is None else loaders.load_window_percentiles(size)
+    options = similar_view.player_options(names, similarity, season, mode)
+chosen = player_column.selectbox(
     "Player", list(options), format_func=options.get, index=None, placeholder="Type a name", key="player"
 )
-mode = mode_column.radio("Look for matches in", list(modes), format_func=modes.get, horizontal=True, key="mode")
-st.caption(
-    f"Only skaters with at least {similar_view.POOL_MINUTES} minutes of 5v5 ice time in a season are listed: with "
-    "less, their percentiles rest on too little play to compare."
-)
+if every_season and chosen is not None:
+    season, player = chosen
+else:
+    player = chosen
+if every_season:
+    st.caption(
+        f"Every skater of every season with at least {similar_view.POOL_MINUTES} minutes of 5v5 ice time is listed, "
+        "each season on its own, so you can start from any player and year, including players no longer in the "
+        "league."
+    )
+elif size is None:
+    st.caption(
+        f"Only skaters with at least {similar_view.POOL_MINUTES} minutes of 5v5 ice time in a season are listed: "
+        "with less, their percentiles rest on too little play to compare."
+    )
+else:
+    st.caption(
+        f"Each skater's last {size} seasons ({window_text}) are added together and ranked as one. Only skaters with "
+        f"at least {similar_view.POOL_MINUTES} minutes of 5v5 ice time over those seasons are listed. Giveaways and "
+        "takeaways are left out because the NHL's counts of them changed sharply between seasons."
+    )
 
 if player is None:
     st.info("Choose a player to see his closest matches.")
@@ -42,7 +82,9 @@ if found.empty:
     st.stop()
 
 pool_name = compare_view.POSITION_GROUP_NAMES[found["position_group"].iloc[0]]
-if mode == "same_season":
+if size is not None:
+    st.subheader(f"The {pool_name} most like {found['name'].iloc[0]} over the last {size} seasons")
+elif mode == "same_season":
     st.subheader(f"The {pool_name} most like {found['name'].iloc[0]} in {settings.season_label(season)}")
 else:
     st.subheader(f"The {pool_name} most like {found['name'].iloc[0]} ({settings.season_label(season)}) in any season")
@@ -51,29 +93,33 @@ else:
         "in his own year. A player's own other seasons are never matches."
     )
 
-table = similar_view.display_table(found, settings.season_label)
-event = st.dataframe(
-    similar_view.styled(table),
-    height=ROW_HEIGHT * (len(table) + 1) + 2,
-    on_select="rerun",
-    selection_mode="single-row",
-    key="matches",
-)
+table = similar_view.display_table(found, settings.season_label if size is None else lambda _: window_text)
+if size is None:
+    event = st.dataframe(
+        similar_view.styled(table),
+        height=ROW_HEIGHT * (len(table) + 1) + 2,
+        on_select="rerun",
+        selection_mode="single-row",
+        key="matches",
+    )
+else:
+    st.dataframe(similar_view.styled(table), height=ROW_HEIGHT * (len(table) + 1) + 2)
 st.caption(
     "**Similarity** is 100 minus the average gap between the two players' percentiles across five categories, so 100 "
     "is identical and 90 means about 10 percentile points apart. The five columns after it are the gap in each "
     "category: smaller means more alike. **TOT** is a player who changed teams that season."
 )
 
-match = similar_view.chosen_match(found, event.selection.rows)
-if match is None:
-    st.caption("Click a row to compare that player with " + found["name"].iloc[0] + ".")
-elif st.button(f"Compare {found['name'].iloc[0]} with {match['name']}", type="primary", key="compare"):
-    # The Player Comparison page reads these keys for its two pickers, so it opens with both players chosen.
-    st.session_state.update(
-        {"season_a": season, "player_a": player, "season_b": match["season"], "player_b": match["player_id"]}
-    )
-    st.switch_page("pages/4_Player_Comparison.py")
+if size is None:  # comparing over a window of seasons is not built yet
+    match = similar_view.chosen_match(found, event.selection.rows)
+    if match is None:
+        st.caption("Click a row to compare that player with " + found["name"].iloc[0] + ".")
+    elif st.button(f"Compare {found['name'].iloc[0]} with {match['name']}", type="primary", key="compare"):
+        # The Player Comparison page reads these keys for its two pickers, so it opens with both players chosen.
+        st.session_state.update(
+            {"season_a": season, "player_a": player, "season_b": match["season"], "player_b": match["player_id"]}
+        )
+        st.switch_page("pages/4_Player_Comparison.py")
 with st.expander("What the five categories are"):
     for label, note in similar_view.CATEGORY_NOTES.items():
         st.markdown(f"- **{label}**: {note}")

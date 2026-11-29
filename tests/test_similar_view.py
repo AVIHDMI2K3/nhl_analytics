@@ -76,10 +76,37 @@ def test_mode_options_put_the_default_first_and_name_every_mode(similarity):
     assert next(iter(sv.mode_options(extra))) == "same_season"
 
 
+def test_a_window_mode_is_named_by_its_number_of_seasons(similarity):
+    assert sv.mode_label("window_3") == "Last 3 seasons"
+    extra = pd.concat([similarity, similarity.assign(mode="window_3")])
+    assert sv.mode_options(extra)["window_3"] == "Last 3 seasons"
+
+
+def test_player_options_can_be_limited_to_the_players_with_entries_in_one_mode(similarity, percentiles):
+    extra = pd.concat([similarity, pd.DataFrame([entry_row(2025, 3, "window_3", 1, 1, 70.0)])])
+    assert list(sv.player_options(percentiles, extra, 2025, "window_3")) == [3]
+    assert list(sv.player_options(percentiles, extra, 2025, "same_season")) == [1, 2]
+    assert list(sv.player_options(percentiles, extra, 2025)) == [1, 2, 3]
+
+
 def test_player_options_list_only_players_with_entries_that_season(similarity, percentiles):
     options = sv.player_options(percentiles, similarity, 2025)
     assert list(options) == [1, 2]  # Cy has an entry only in 2023, Low Minutes none
     assert options[2] == "Bob (VAN, MIN, C)"
+
+
+def test_season_player_options_list_every_player_of_every_season_by_name_then_season():
+    options = sv.season_player_options(
+        {2024: {1: "Ann (TOR, C)", 7: "Zed (SEA, D)"}, 2025: {1: "Ann (TOR, C)", 2: "Bob (VAN, C)"}},
+        lambda season: f"S{season}",
+    )
+    assert options == {
+        (2024, 1): "Ann (TOR, C) - S2024",
+        (2025, 1): "Ann (TOR, C) - S2025",
+        (2025, 2): "Bob (VAN, C) - S2025",
+        (2024, 7): "Zed (SEA, D) - S2024",
+    }
+    assert list(options) == [(2024, 1), (2025, 1), (2025, 2), (2024, 7)]
 
 
 def test_matches_are_one_players_rows_in_one_mode_by_rank(similarity):

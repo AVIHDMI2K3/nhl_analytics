@@ -7,8 +7,12 @@ from shared import settings
 
 
 @st.cache_data(show_spinner=False)
-def _read(table, season=None):
-    folder = settings.APP_DATA_ROOT if season is None else settings.APP_DATA_ROOT / f"season={season}"
+def _read(table, season=None, window=None):
+    folder = settings.APP_DATA_ROOT
+    if season is not None:
+        folder = folder / f"season={season}"
+    elif window is not None:
+        folder = folder / f"window={window}"
     return pd.read_parquet(folder / f"{table}.parquet", partitioning=None)
 
 
@@ -37,6 +41,22 @@ def load_percentiles(season):
     return _read("player_season_percentiles", season)
 
 
+def window_sizes():
+    """The numbers of seasons that have a window table built (3 for the last three seasons), smallest first."""
+    paths = settings.APP_DATA_ROOT.glob("window=*/player_window_percentiles.parquet")
+    return sorted(int(path.parent.name.removeprefix("window=")) for path in paths)
+
+
+def load_window_percentiles(size):
+    """Skater percentiles over the last `size` seasons added together, one row per player and stat."""
+    return _read("player_window_percentiles", window=size)
+
+
+@st.cache_data(show_spinner=False)
 def load_similarity():
-    """Every ranked skater-season's closest matches, in each mode, all seasons in one file (player_similarity)."""
-    return _read("player_similarity")
+    """Every ranked skater-season's closest matches in each mode (player_similarity), plus the matches over each
+    window of seasons that has been built (window=N/player_window_similarity), which have their own mode."""
+    tables = [_read("player_similarity")]
+    for path in sorted(settings.APP_DATA_ROOT.glob("window=*/player_window_similarity.parquet")):
+        tables.append(pd.read_parquet(path, partitioning=None))
+    return pd.concat(tables, ignore_index=True)

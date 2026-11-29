@@ -1,6 +1,8 @@
 """The logic behind the Compare page, in plain pandas (no Streamlit or chart code): which players can be paired, and
 how two players' percentiles are laid out for the chart and the table. Kept apart from the page so it can be tested."""
 
+import re
+
 import pandas as pd
 
 # The chart's stat groups, top to bottom, with the stats of each in the order they are drawn. Every stat of the
@@ -22,6 +24,18 @@ STAT_GROUP = {stat: group for group, stats in GROUPS for stat in stats}
 STAT_RANK = {stat: rank for rank, stat in enumerate(stat for _, stats in GROUPS for stat in stats)}
 POSITION_GROUP_NAMES = {"F": "forwards", "D": "defensemen"}
 PLAYER_COLUMNS = ["player_id", "name", "position", "position_group", "teams", "minutes_5v5", "in_pool"]
+
+
+def window_size(period):
+    """How many seasons a window ('window_3') adds together, or None for a single season (a number) or another mode."""
+    found = re.fullmatch(r"window_(\d+)", period) if isinstance(period, str) else None
+    return int(found.group(1)) if found else None
+
+
+def period_label(period, season_label):
+    """A season ('2025-26' by `season_label`) or a window ('Last 3 seasons') as the pickers show it."""
+    size = window_size(period)
+    return season_label(period) if size is None else f"Last {size} seasons"
 
 
 def group_of(stat):
@@ -95,11 +109,12 @@ def side_by_side(frame, first_label, second_label):
     first = frame[frame["player"] == first_label].set_index("stat")
     second = frame[frame["player"] == second_label].set_index("stat")
     stats = list(dict.fromkeys(frame["stat"]))
+    labels = frame.drop_duplicates("stat").set_index("stat")["label"]  # a stat only one of the two has still has one
     data = {}
     for who, rows in ((first_label, first), (second_label, second)):
         data[(who, "Value")] = rows["value"].reindex(stats).round(2).to_numpy()
         data[(who, "Percentile")] = rows["percentile"].reindex(stats).round(1).to_numpy()
     index = pd.MultiIndex.from_arrays(
-        [[group_of(stat) for stat in stats], first["label"].reindex(stats).to_numpy()], names=["Group", "Stat"]
+        [[group_of(stat) for stat in stats], labels.reindex(stats).to_numpy()], names=["Group", "Stat"]
     )
     return pd.DataFrame(data, index=index)

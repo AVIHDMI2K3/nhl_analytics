@@ -22,7 +22,7 @@ The advanced stats are computed in this repository from the NHL's play-by-play e
 
 **Version 1 scope:** seasons from 2023-24 onward, regular season only. Playoffs and earlier seasons come later.
 
-**What the data can't do:** the NHL's public play-by-play has no pass events, so pass-based metrics are out of scope. The NHL's shift-chart API returns no shifts for some games (57 games in 2024-25); those shifts are taken from the NHL's HTML time-on-ice reports instead, which agree with the API exactly on games that have both, so every game contributes to the on-ice stats. Games with no shifts from either source would be left out and the app would show games played and games included in the on-ice stats side by side. Every known difference from the NHL's own numbers, and what we did about it, is in [`docs/data_notes.md`](docs/data_notes.md).
+**What the data can't do:** the NHL's public play-by-play has no pass events, so pass-based metrics are out of scope. The NHL's shift-chart API returns no shifts for some games (57 games in 2024-25, 110 so far in 2026-27); those shifts are taken from the NHL's HTML time-on-ice reports instead, which agree with the API exactly on games that have both, so every game contributes to the on-ice stats. Games with no shifts from either source would be left out and the app would show games played and games included in the on-ice stats side by side. Every known difference from the NHL's own numbers, and what we did about it, is in [`docs/data_notes.md`](docs/data_notes.md).
 
 ### How it works
 
@@ -166,7 +166,7 @@ python src/nhl_pipeline/ingest/ingest_season.py --season 2023 --limit 20
 python src/nhl_pipeline/ingest/ingest_season.py --season 2023
 ```
 
-A full season takes roughly 70 minutes. Stopping with Ctrl+C is safe: run the same command again to resume. For the season in progress, rerun it to pick up newly finished games. If the NHL returns an empty shift chart for a game, the game is marked as having no shift data and is not retried unless you pass `--recheck-empty`.
+A full season takes roughly 70 minutes. Stopping with Ctrl+C is safe: run the same command again to resume. For the season in progress, rerun it to pick up newly finished games, with `--refresh-days 7` to download the last week's games again (the NHL sometimes corrects a game afterwards). If the NHL returns an empty shift chart for a game, the game is marked as having no shift data and is not retried unless you pass `--recheck-empty`.
 
 **2. Build the staging tables.** This reads only the raw files and rebuilds the season's tables each time:
 
@@ -233,12 +233,17 @@ python src/nhl_pipeline/transform/build_season_display.py --season 2023
 python src/nhl_pipeline/transform/build_player_advanced.py --season 2023
 python src/nhl_pipeline/transform/build_team_advanced.py --season 2023
 python src/nhl_pipeline/transform/build_team_basic.py --season 2023
+python src/nhl_pipeline/transform/build_player_special_teams.py --season 2023
+python src/nhl_pipeline/transform/build_player_faceoffs.py --season 2023
+python src/nhl_pipeline/transform/build_team_special_teams.py --season 2023
 python src/nhl_pipeline/transform/build_line_tables.py --season 2023
 python src/nhl_pipeline/transform/build_unit_zone_starts.py --season 2023
 python src/nhl_pipeline/transform/build_line_display.py --season 2023
+python src/nhl_pipeline/transform/build_player_app.py --season 2023
+python src/nhl_pipeline/transform/build_team_app.py --season 2023
 ```
 
-`build_line_display.py` reads the line table, the zone starts and the skater display table, so it runs after them. The Phase 7 tables come last. Build the percentiles for every season first: the similarity table reads all of them at once and has no `--season`.
+`build_line_display.py` reads the line table, the zone starts and the skater display table, so it runs after them, and the two `build_*_app.py` scripts (the tables the Players and Teams pages show) read the special-teams and faceoff tables, so they run last. The Phase 7 tables come last. Build the percentiles for every season first: the similarity table reads all of them at once and has no `--season`.
 
 ```
 python src/nhl_pipeline/transform/build_player_percentiles.py --season 2023
@@ -270,19 +275,28 @@ python scripts/export_app_data.py
 
 Each table has a check script in `scripts/` (for example `python scripts/check_team_basic.py --season 2023`) that prints how it compares with the NHL's own numbers.
 
+**Weekly update of the season in progress.** One script runs every step for the current season: download the new games (`--recheck-empty`, and `--refresh-days 7` for the last week's corrections), stage, fill missing shifts from the HTML reports, build the on-ice and metrics tables, build the percentiles with no minimum of minutes, rebuild the similarity table, export `app_data/` and run the tests. It stops at the first failed step, if a game's shifts cannot be filled, or if plus/minus agrees with the boxscore for under 99% of skater-games. It commits nothing: look at the app, then commit `app_data/`. With the `nhl` environment active:
+
+```
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+.\scripts\weekly_update.ps1
+```
+
+When a season finishes, add its start year to `SEASONS` in `config/settings.py` and `DEFAULT_SEASONS` in `scripts/export_app_data.py` if it is not there yet, build its percentiles with the default 600-minute minimum, and rebuild the windows with `--through` set to that season (`tests/test_app_data_consistency.py` fails until the window ends at the newest finished season).
+
 ## Project status
 
 | Phase | What | Status |
 | --- | --- | --- |
 | 0 | Probe the endpoints and confirm the response shapes | Done |
-| 1 | Raw ingestion of a regular season | Done for 2023-24, 2024-25 and 2025-26 |
+| 1 | Raw ingestion of a regular season | Done for 2023-24, 2024-25 and 2025-26; 2026-27 (84 games per team) is updated weekly while it is played |
 | 2 | Staging tables | Done for all three seasons. Goals counted from events match the final score in all 3,936 games, and player goals, assists, hits, giveaways and takeaways match the boxscore exactly |
 | 3 | On-ice join of events to shifts, strength states | Done for all three seasons. On-ice counts agree with `situationCode` for 99.3-99.4% of events, and our plus/minus matches the boxscore for 99.9% of skater-games |
 | 4 | Metrics (Corsi, Fenwick, rates, relative stats) | In progress. Built for all three seasons: shot attempts, stints, base tables, skater season totals and display table, advanced on-ice tables for players and teams, team basic stats. Skater season totals match the NHL's skater report for every skater (games played and time on ice), and goalie season totals match the NHL's goalie summary for every goalie (record, shots, saves, goals against, shutouts, time on ice). Skater power-play and penalty-kill stats are built (power-play goals, assists and points match the NHL's reports for every skater). Team power-play and penalty-kill percentages are built (within 0.5 points of the NHL's for every team). Skater faceoff counts and percentages are built (counts and percentages match the NHL's faceoff report for every skater, in total, by strength and by zone). Phase 4 is complete except the stats that need the xG model (high-danger goalie stats), which come in Phase 9, after the first version of the app is deployed |
 | 5 | Validation against boxscores and Natural Stat Trick | Done for all three seasons. Boxscore and the NHL's reports were checked in earlier phases. Against Natural Stat Trick (skaters and teams, all situations and 5v5): league totals of shot attempts match within 0.01% for skaters and 0.03% for teams, team time on ice within 0.1 minute for 94-100% of teams, goals exact for 95-99% of skaters, and 72-78% of skaters are within 2 shot attempts of NST. The 57 games of 2024-25 with no API shifts were filled from the NHL's HTML reports. Remaining differences and their causes are in [`docs/data_notes.md`](docs/data_notes.md) |
 | 6 | Line and defense-pair analysis | Done for all three seasons. Forward lines and defense pairs at 5v5 with time together, shot attempts, goals, percentages, per-60 rates and zone starts. A line or pair is found for 98.6-99.0% of 5v5 time and 99.4-99.6% of 5v5 faceoffs, and the units add up to the skaters' 5v5 totals with no violations. The fan-facing table keeps units with at least 20 minutes together. Limits are in [`docs/data_notes.md`](docs/data_notes.md) |
-| 7 | Player comparison and similarity | Data tables done for all three seasons: percentile ranks of every skater in 29 stats (forwards against forwards, defensemen against defensemen, each season ranked on its own, among the 195-351 skaters per group with at least 600 minutes of 5v5) and the 15 closest skaters of each pool skater, in the same season and across seasons. The same two tables over the last three seasons added together are built too (a skater needs 600 minutes of 5v5 over the whole window, and giveaways and takeaways are left out). The comparison chart and the similarity page are in the app (Phase 8); a pizza chart may follow. Limits are in [`docs/data_notes.md`](docs/data_notes.md) |
-| 8 | App (Streamlit) and deployment of version 1 (Corsi, shots and goals; no xG) | In progress. Deployed on Streamlit Community Cloud at https://nhl-analytics.streamlit.app/ with Home, Players (with a per-team breakdown for traded players), Lines and Pairs, Teams, Player Comparison (two players' percentiles on a paired-dot chart), Player Similarity Score (the 15 closest skaters with a colored score, and a button into the comparison) and Stat definitions, checked by automated tests and GitHub Actions on Linux. Both pages also work over the last three seasons together. Earlier seasons and the current season are next |
+| 7 | Player comparison and similarity | Data tables done for all three seasons: percentile ranks of every skater in 29 stats (forwards against forwards, defensemen against defensemen, each season ranked on its own, among the 195-351 skaters per group with at least 600 minutes of 5v5; the season in progress has no minimum, and a skater under 200 minutes is marked as a small sample) and the 15 closest skaters of each pool skater, in the same season and across seasons. The same two tables over the last three seasons added together are built too (a skater needs 600 minutes of 5v5 over the whole window, and giveaways and takeaways are left out). The comparison chart and the similarity page are in the app (Phase 8); a pizza chart may follow. Limits are in [`docs/data_notes.md`](docs/data_notes.md) |
+| 8 | App (Streamlit) and deployment of version 1 (Corsi, shots and goals; no xG) | In progress. Deployed on Streamlit Community Cloud at https://nhl-analytics.streamlit.app/ with Home, Players (with a per-team breakdown for traded players), Lines and Pairs, Teams, Player Comparison (two players' percentiles on a paired-dot chart), Player Similarity Score (the 15 closest skaters with a colored score, and a button into the comparison) and Stat definitions, checked by automated tests and GitHub Actions on Linux. Both pages also work over the last three seasons together. The season in progress (2026-27) is in the app and updated weekly with `scripts/weekly_update.ps1`; earlier seasons are next |
 | 9 | xG model, then high-danger and goalie stats, added to the app as version 2 | Planned |
 
 Findings so far:

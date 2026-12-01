@@ -34,9 +34,11 @@ BANDS = (
 )
 # Skaters of a finished season need at least this many minutes of 5v5 ice time to have similarity entries (the pool).
 POOL_MINUTES = 600
-# The season in progress has no such minimum, so a skater with less than this many minutes is marked as a small sample:
-# his percentiles rest on too little play to trust.
-SMALL_SAMPLE_MINUTES = 200
+# The season in progress has no such minimum, so a skater with less than the same share of the pool's minutes as the
+# share of the season played is marked as a small sample: his percentiles rest on too little play to trust. A season of
+# 28 games out of 84 is a third of it, so the line is a third of 600 minutes, 200, and it rises with every game.
+SEASON_GAMES = 84  # regular-season games per team from 2026-27
+EARLIER_SEASON_GAMES = 82
 SMALL_SAMPLE_NOTE = "small sample"
 MINUTES_COLUMN = "5v5 min"
 NOTE_COLUMN = "Note"
@@ -57,9 +59,23 @@ def mode_options(similarity):
     return {mode: mode_label(mode) for mode in modes}
 
 
-def is_small_sample(minutes):
-    """True when a skater's 5v5 minutes are known and below SMALL_SAMPLE_MINUTES."""
-    return minutes is not None and not pd.isna(minutes) and minutes < SMALL_SAMPLE_MINUTES
+def season_games(season):
+    """Regular-season games per team: 84 from 2026-27, 82 before."""
+    return SEASON_GAMES if season >= 2026 else EARLIER_SEASON_GAMES
+
+
+def small_sample_minutes(season, teams):
+    """The minutes of 5v5 under which a skater of `season` is a small sample: the pool's minutes times the share of the
+    season played, taken from the most games any team has played (`teams` is that season's team table). A finished
+    season gives the pool's own minimum, which nobody in it is under."""
+    length = season_games(season)
+    played = min(int(teams["games_played"].max()), length)
+    return POOL_MINUTES * played / length
+
+
+def is_small_sample(minutes, below):
+    """True when a skater's 5v5 minutes are known and under `below`."""
+    return minutes is not None and not pd.isna(minutes) and minutes < below
 
 
 def minutes_by_player(percentiles):
@@ -89,17 +105,18 @@ def window_seasons(seasons, last, size):
     return sorted(season for season in seasons if season <= last)[-size:]
 
 
-def player_options(percentiles, similarity, season, mode=None):
+def player_options(percentiles, similarity, season, mode=None, small_below=0):
     """{player_id: "Name (TEAMS, position)"} for the picker: the players of that season's percentile table who have
     entries in the similarity table (in `mode`, any mode when None). A player below the ranking pool's minimum has
-    none, so he is not listed. A skater with little ice time (the season in progress) is marked as a small sample."""
+    none, so he is not listed. A skater under `small_below` minutes (the season in progress) is marked as a small
+    sample."""
     chosen = similarity["season"] == season
     if mode is not None:
         chosen &= similarity["mode"] == mode
     entered = set(similarity.loc[chosen, "player_id"])
     minutes = minutes_by_player(percentiles)
     return {
-        player_id: label + (f" [{SMALL_SAMPLE_NOTE}]" if is_small_sample(minutes.get(player_id)) else "")
+        player_id: label + (f" [{SMALL_SAMPLE_NOTE}]" if is_small_sample(minutes.get(player_id), small_below) else "")
         for player_id, label in compare_view.player_options(percentiles).items()
         if player_id in entered
     }
@@ -125,11 +142,12 @@ def matches(similarity, season, player_id, mode):
     return chosen.sort_values("rank", kind="stable").reset_index(drop=True)
 
 
-def display_table(found, season_label, minutes=None):
+def display_table(found, season_label, minutes=None, small_below=None):
     """The table the page shows: rank (as the index), the match's name, season, team and position, the similarity
     score and the gap in each category (smaller is more alike; empty when a category could not be compared).
     `minutes` ({(season, player_id): minutes of 5v5}, see minutes_lookup) adds the match's 5v5 minutes after his
-    position, and a Note column at the end when some match is a small sample."""
+    position, and a Note column at the end when some match is a small sample: under the minutes `small_below` gives
+    for the match's season ({season: minutes}; a season it does not list has no small samples)."""
     columns = {
         "Rank": found["rank"].to_numpy(),
         "Player": found["other_name"].to_numpy(),
@@ -146,8 +164,14 @@ def display_table(found, season_label, minutes=None):
         columns[MINUTES_COLUMN] = [float("nan") if value is None else value for value in played]
     columns["Similarity"] = found["similarity"].to_numpy()
     columns.update({label: found[f"gap_{key}"].to_numpy() for key, label in CATEGORIES})
-    if played is not None and any(is_small_sample(value) for value in played):
-        columns[NOTE_COLUMN] = [SMALL_SAMPLE_NOTE if is_small_sample(value) else "" for value in played]
+    if played is not None:
+        limits = small_below or {}
+        small = [
+            is_small_sample(value, limits.get(int(season), 0))
+            for value, season in zip(played, found["other_season"], strict=True)
+        ]
+        if any(small):
+            columns[NOTE_COLUMN] = [SMALL_SAMPLE_NOTE if flag else "" for flag in small]
     return pd.DataFrame(columns).set_index("Rank")
 
 

@@ -25,6 +25,13 @@ season_column, player_column, mode_column = st.columns([1, 3, 3])
 mode = mode_column.radio("Look for matches in", list(modes), format_func=modes.get, horizontal=True, key="mode")
 size = compare_view.window_size(mode)
 every_season = mode == "all_seasons"
+
+
+def small_below(each):
+    """The minutes of 5v5 under which a skater of that season is a small sample (it grows as the season is played)."""
+    return similar_view.small_sample_minutes(each, loaders.load_teams(each))
+
+
 season = season_column.selectbox(
     "Season",
     settings.SEASONS,
@@ -42,13 +49,13 @@ if size is not None:
 # every season (so a player who has left the league can be picked); a single season lists that season's players.
 if every_season:
     by_season = {
-        each: similar_view.player_options(loaders.load_percentiles(each), similarity, each, mode)
+        each: similar_view.player_options(loaders.load_percentiles(each), similarity, each, mode, small_below(each))
         for each in settings.SEASONS
     }
     options = similar_view.season_player_options(by_season, settings.season_label)
 else:
     names = loaders.load_percentiles(season) if size is None else window_percentiles
-    options = similar_view.player_options(names, similarity, season, mode)
+    options = similar_view.player_options(names, similarity, season, mode, small_below(season) if size is None else 0)
 chosen = player_column.selectbox(
     "Player", list(options), format_func=options.get, index=None, placeholder="Type a name", key="player"
 )
@@ -67,8 +74,8 @@ elif size is None:
     if minimum is not None and minimum < similar_view.POOL_MINUTES:
         st.caption(
             f"This season is still in progress, so every skater is listed, however little he has played. Skaters "
-            f"with under {similar_view.SMALL_SAMPLE_MINUTES} minutes of 5v5 are marked as a small sample: their "
-            "percentiles rest on too little play to trust."
+            f"with under {small_below(season):.0f} minutes of 5v5 so far (that line rises with every game played) are "
+            "marked as a small sample: their percentiles rest on too little play to trust."
         )
     else:
         st.caption(
@@ -107,8 +114,12 @@ if size is None:
     played = {int(each): loaders.load_percentiles(int(each)) for each in found["other_season"].unique()}
 else:
     played = {season: window_percentiles}
+limits = {int(each): small_below(int(each)) for each in found["other_season"].unique()} if size is None else None
 table = similar_view.display_table(
-    found, settings.season_label if size is None else lambda _: window_text, similar_view.minutes_lookup(played)
+    found,
+    settings.season_label if size is None else lambda _: window_text,
+    similar_view.minutes_lookup(played),
+    limits,
 )
 if size is None:
     event = st.dataframe(
@@ -121,9 +132,11 @@ if size is None:
 else:
     st.dataframe(similar_view.styled(table), height=ROW_HEIGHT * (len(table) + 1) + 2)
 if similar_view.NOTE_COLUMN in table.columns:
+    about = min((limit for limit in limits.values() if limit < similar_view.POOL_MINUTES), default=0)
     st.caption(
-        f"**Small sample**: under {similar_view.SMALL_SAMPLE_MINUTES} minutes of 5v5 ice time, so that player's "
-        "percentiles, and the match, are less reliable."
+        f"**Small sample**: too few minutes of 5v5 ice time so far for the season in progress (about {about:.0f} now, "
+        f"a share of the {similar_view.POOL_MINUTES} a finished season needs, growing with each game), so that "
+        "player's percentiles, and the match, are less reliable."
     )
 st.caption(
     "**Similarity** is 100 minus the average gap between the two players' percentiles across five categories, so 100 "

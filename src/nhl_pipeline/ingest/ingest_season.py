@@ -21,6 +21,15 @@ A response is saved only if it contains real data. If the NHL returns a shift
 chart with no rows at all (it does this for some games), a marker file is
 written instead and the game counts as loaded without shift data. Those games
 are not retried unless you pass --recheck-empty.
+
+The NHL sometimes corrects a game after it is over (a goal or an assist given to
+another player). --refresh-days N downloads the play-by-play and the boxscore
+again for every game played in the last N days, and replaces the saved files only
+when the new response is good. The weekly update uses --refresh-days 7.
+
+The schedule walk follows the NHL's own nextStartDate and stops after the first
+week that has a playoff game (every regular-season game is by then listed), or
+at --end if that comes first.
 """
 
 import argparse
@@ -28,7 +37,8 @@ import json
 import sys
 import time
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import date as calendar_date
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from endpoints import MIN_INTERVAL_SECONDS, Fetcher, game_requests, schedule_url
@@ -47,6 +57,8 @@ DEFAULT_RAW_ROOT = REPO_ROOT / "data" / "raw"
 DEFAULT_LOG_PATH = REPO_ROOT / "data" / "logs" / "ingestion_log.jsonl"
 
 REGULAR_SEASON = 2  # the game-type digits of the game ID
+PLAYOFFS = 3
+REFRESHED_ENDPOINTS = ("play-by-play", "boxscore")  # what a correction changes; the shift chart is not asked again
 FINISHED_STATES = ("OFF", "FINAL")  # confirm against the dry-run output
 MAX_WEEKS = 60  # safety stop for the schedule walk
 
@@ -78,6 +90,9 @@ def log_event(log_path, **fields):
 def list_season_games(fetcher, start, end, on_week=None):
     """Walk the weekly schedule from `start`, following nextStartDate up to `end`.
 
+    The walk also stops after the first week that has a playoff game: the regular
+    season is over by then, so no regular-season game is listed after it.
+
     Returns {game_id: {"date", "state", "schedule_state"}}. A game that appears
     in two weekly responses keeps its latest entry. `on_week(date, content)` is
     called with each raw response, so the caller can save it.
@@ -91,6 +106,7 @@ def list_season_games(fetcher, start, end, on_week=None):
         if on_week:
             on_week(date, response.content)
         data = json.loads(response.content)
+        playoffs_started = False
         for day in data.get("gameWeek", []):
             for game in day.get("games", []):
                 games[int(game["id"])] = {
@@ -98,8 +114,9 @@ def list_season_games(fetcher, start, end, on_week=None):
                     "state": game.get("gameState"),
                     "schedule_state": game.get("gameScheduleState"),
                 }
+                playoffs_started = playoffs_started or game_type_of(game["id"]) == PLAYOFFS
         next_date = data.get("nextStartDate")
-        if not next_date or next_date > end or next_date <= date:
+        if playoffs_started or not next_date or next_date > end or next_date <= date:
             break
         date = next_date
     else:
@@ -119,6 +136,12 @@ def select_games(games, season, states=FINISHED_STATES):
             continue
         chosen.append(game_id)
     return sorted(chosen)
+
+
+def recent_games(selected, games, days, today=None):
+    """The games of `selected` the schedule dates within the last `days` days (today included), oldest first."""
+    cutoff = ((today or calendar_date.today()) - timedelta(days=days)).isoformat()
+    return sorted(game_id for game_id in selected if (games[game_id]["date"] or "") >= cutoff)
 
 
 def fetch_one(fetcher, raw_root, season, game_id, name, url, params, log_path):
@@ -160,16 +183,18 @@ def fetch_one(fetcher, raw_root, season, game_id, name, url, params, log_path):
     return "saved"
 
 
-def ingest_game(fetcher, raw_root, season, game_id, log_path, recheck_empty=False):
+def ingest_game(fetcher, raw_root, season, game_id, log_path, recheck_empty=False, refresh=False):
     """Fetch whatever is missing for one game.
 
     Returns True if the game is now complete (see game_is_complete). Files
     already on disk are not fetched again, and a game whose shift chart is
-    known to be empty is not asked again unless `recheck_empty` is True.
+    known to be empty is not asked again unless `recheck_empty` is True. With
+    `refresh` the play-by-play and the boxscore are fetched again even when they
+    are on disk; a failed fetch leaves the saved file as it was.
     """
     complete = True
     for name, url, params in game_requests(game_id):
-        if raw_path(raw_root, season, game_id, name).exists():
+        if raw_path(raw_root, season, game_id, name).exists() and not (refresh and name in REFRESHED_ENDPOINTS):
             continue
         if name == "shiftcharts" and has_empty_marker(raw_root, season, game_id) and not recheck_empty:
             continue
@@ -195,6 +220,12 @@ def main():
         action="store_true",
         help="ask again for games whose shift chart the NHL returned empty",
     )
+    parser.add_argument(
+        "--refresh-days",
+        type=int,
+        default=0,
+        help="download the play-by-play and boxscore again for games played in the last N days (NHL corrections)",
+    )
     parser.add_argument("--raw-root", type=Path, default=DEFAULT_RAW_ROOT)
     parser.add_argument("--log", type=Path, default=DEFAULT_LOG_PATH)
     parser.add_argument(
@@ -206,7 +237,7 @@ def main():
     args = parser.parse_args()
 
     start = args.start or f"{args.season}-10-01"
-    end = args.end or f"{args.season + 1}-04-30"
+    end = args.end or f"{args.season + 1}-07-31"  # the walk stops at the first playoff week, normally in April
     states = tuple(s.strip() for s in args.states.split(",") if s.strip())
     fetcher = Fetcher(min_interval=args.min_interval)
 
@@ -234,6 +265,9 @@ def main():
         if not game_is_complete(args.raw_root, args.season, g)
         or (args.recheck_empty and has_empty_marker(args.raw_root, args.season, g))
     ]
+    already_complete = len(selected) - len(todo)
+    refresh = set(recent_games(selected, games, args.refresh_days)) if args.refresh_days > 0 else set()
+    todo = sorted(set(todo) | refresh)
     no_shifts = [g for g in selected if has_empty_marker(args.raw_root, args.season, g)]
 
     print(f"Games in the schedule responses: {len(games)}")
@@ -241,8 +275,10 @@ def main():
     print(f"  gameState counts: {dict(Counter(i['state'] for i in regular.values()))}")
     print(f"  gameScheduleState counts: {dict(Counter(i['schedule_state'] for i in regular.values()))}")
     print(f"Selected as finished: {len(selected)} (states: {', '.join(states)})")
-    print(f"Already complete on disk: {len(selected) - len(todo)}")
+    print(f"Already complete on disk: {already_complete}")
     print(f"  with no shift data (NHL returns none): {len(no_shifts)}")
+    if args.refresh_days > 0:
+        print(f"To refresh (played in the last {args.refresh_days} days): {len(refresh)}")
     print(f"To download: {len(todo)}")
     if todo:
         minutes = len(todo) * 3 * args.min_interval / 60
@@ -269,6 +305,7 @@ def main():
                 game_id,
                 args.log,
                 recheck_empty=args.recheck_empty,
+                refresh=game_id in refresh,
             )
             attempted += 1
             if ok:

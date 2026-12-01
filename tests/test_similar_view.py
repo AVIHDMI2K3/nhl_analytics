@@ -210,7 +210,7 @@ def minutes_frame(minutes_by_player):
 def test_a_skater_with_little_ice_time_is_marked_in_the_picker():
     table = minutes_frame({1: 900.0, 2: 26.0, 3: 200.0})
     entered = pd.DataFrame([entry_row(2026, player_id, "same_season", 1, 9, 80.0) for player_id in (1, 2, 3)])
-    options = sv.player_options(table, entered, 2026)
+    options = sv.player_options(table, entered, 2026, small_below=200)
     assert options[1] == "P1 (TOR, C)"
     assert options[2] == "P2 (TOR, C) [small sample]"
     assert options[3] == "P3 (TOR, C)"  # exactly the threshold is not small
@@ -237,7 +237,7 @@ def test_the_matches_table_shows_minutes_and_notes_a_small_sample():
         ]
     )
     minutes = {(2026, 2): 26.0, (2026, 3): 400.0}
-    table = sv.display_table(found, lambda season: str(season), minutes)
+    table = sv.display_table(found, lambda season: str(season), minutes, {2026: 200})
     assert list(table.columns)[:5] == ["Player", "Season", "Team", "Pos", "5v5 min"]
     assert list(table["5v5 min"]) == [26.0, 400.0]
     assert list(table["Note"]) == ["small sample", ""]
@@ -247,14 +247,14 @@ def test_the_matches_table_shows_minutes_and_notes_a_small_sample():
 
 def test_without_a_small_sample_the_matches_table_has_no_note_column():
     found = pd.DataFrame([entry_row(2026, 1, "same_season", 1, 2, 90.0)])
-    table = sv.display_table(found, str, {(2026, 2): 500.0})
+    table = sv.display_table(found, str, {(2026, 2): 500.0}, {2026: 200})
     assert "Note" not in table.columns
     assert "5v5 min" in table.columns
 
 
 def test_a_match_with_unknown_minutes_is_not_called_a_small_sample():
     found = pd.DataFrame([entry_row(2026, 1, "same_season", 1, 2, 90.0)])
-    table = sv.display_table(found, str, {})
+    table = sv.display_table(found, str, {}, {2026: 200})
     assert pd.isna(table["5v5 min"].iloc[0])
     assert "Note" not in table.columns
 
@@ -270,3 +270,26 @@ def test_a_window_is_the_seasons_up_to_its_last_one():
     assert sv.window_seasons((2026, 2025, 2024, 2023), 2025, 3) == [2023, 2024, 2025]
     assert sv.window_seasons((2026, 2025, 2024, 2023), 2026, 3) == [2024, 2025, 2026]
     assert sv.window_seasons((2025, 2024), 2025, 3) == [2024, 2025]  # fewer seasons than the window asks for
+
+
+def test_a_season_with_no_limit_listed_has_no_small_samples():
+    found = pd.DataFrame([entry_row(2026, 1, "same_season", 1, 2, 90.0)])
+    table = sv.display_table(found, str, {(2026, 2): 5.0}, {2025: 200})
+    assert "Note" not in table.columns
+    assert "Note" not in sv.display_table(found, str, {(2026, 2): 5.0}).columns
+
+
+def test_the_small_sample_limit_grows_with_the_share_of_the_season_played():
+    def teams(games):
+        return pd.DataFrame({"games_played": [games - 1, games, games - 2]})
+
+    assert sv.small_sample_minutes(2026, teams(28)) == pytest.approx(200.0)
+    assert sv.small_sample_minutes(2026, teams(42)) == pytest.approx(300.0)
+    assert sv.small_sample_minutes(2026, teams(84)) == pytest.approx(600.0)  # a finished season: the pool's minimum
+    assert sv.small_sample_minutes(2025, teams(82)) == pytest.approx(600.0)
+    assert sv.small_sample_minutes(2025, teams(41)) == pytest.approx(300.0)
+    assert sv.small_sample_minutes(2026, teams(90)) == pytest.approx(600.0)  # never above the pool's minimum
+
+
+def test_a_season_has_84_games_from_2026_and_82_before():
+    assert [sv.season_games(season) for season in (2023, 2025, 2026, 2027)] == [82, 82, 84, 84]

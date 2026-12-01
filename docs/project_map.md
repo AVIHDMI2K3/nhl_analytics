@@ -16,7 +16,7 @@ Download the NHL's own season reports. They are used only to check our numbers.
 
 ### `src/nhl_pipeline/ingest/ingest_season.py`
 Phase 1: download the raw files for one regular season.
-- functions: `season_of`, `game_type_of`, `log_event`, `list_season_games`, `select_games`, `fetch_one`, `ingest_game`, `main`
+- functions: `season_of`, `game_type_of`, `log_event`, `list_season_games`, `select_games`, `recent_games`, `fetch_one`, `ingest_game`, `main`
 
 ### `src/nhl_pipeline/ingest/probe.py`
 Phase 0 probe: call each NHL endpoint once for one game and save the raw responses.
@@ -246,6 +246,7 @@ Player Comparison page: two skaters side by side, each stat a percentile among h
 
 ### `app/pages/5_Player_Similarity_Score.py`
 Player Similarity Score page: the skaters whose season looks most like the chosen player's, by percentile
+- functions: `small_below`
 
 ### `app/pages/9_Stat_Definitions.py`
 Stat definitions page: what every column in the app's tables means, grouped the way the tables are.
@@ -255,7 +256,7 @@ The one place that makes the repo's own modules importable from the app, and re-
 
 ### `app/similar_view.py`
 The logic behind the Player Similarity Score page, in plain pandas (no Streamlit): which players can be picked, which
-- functions: `mode_label`, `mode_options`, `player_options`, `season_player_options`, `matches`, `display_table`, `similarity_style`, `styled`, `chosen_match`
+- functions: `mode_label`, `mode_options`, `season_games`, `small_sample_minutes`, `is_small_sample`, `minutes_by_player`, `minutes_lookup`, `pool_minimum`, `window_seasons`, `player_options`, `season_player_options`, `matches`, `display_table`, `similarity_style`, `styled`, `chosen_match`
 
 ### `app/table_view.py`
 The logic behind the app's tables, in plain pandas (no Streamlit): which rows to show, and how to lay the chosen
@@ -312,6 +313,10 @@ Check our power-play and shorthanded numbers per skater against the NHL's player
 ### `scripts/check_reference_toi.py`
 Check our season time-on-ice totals against the NHL's own totals.
 - functions: `main`
+
+### `scripts/check_season_schedule.py`
+Why does a season's schedule have more regular-season games than 32 teams x 82 / 2 = 1312?
+- functions: `walk`, `main`
 
 ### `scripts/check_season_totals.py`
 Check the skater season totals (Phase 4.5) against the NHL's own season numbers.
@@ -453,6 +458,11 @@ Tests for the advanced on-ice stats. Made-up state rows, no real data.
 - tests: 10
 - functions: `state_row`, `totals_for`, `season`
 
+### `tests/test_app_data_consistency.py`
+Checks that config/settings.py and app_data/ agree, so a season added in one place is not forgotten in the other.
+- tests: 2
+- functions: `exported_seasons`, `is_finished`, `seasons`
+
 ### `tests/test_app_pages.py`
 Smoke test: each app page runs without an error against the exported data. Skipped when Streamlit or
 - tests: 5
@@ -465,7 +475,7 @@ Tests for the Phase 4.3 base-table logic. A tiny made-up game, no real data.
 
 ### `tests/test_build_player_window_percentiles.py`
 Tests for the window percentile build. Made-up season tables written to a temporary folder, no real data.
-- tests: 5
+- tests: 7
 - functions: `display_row`, `advanced_row`, `write_season`, `metrics`
 
 ### `tests/test_build_player_window_similarity.py`
@@ -626,6 +636,12 @@ Tests for the Phase 1 ingestion code. They use fake responses, no network.
 - classes: `FakeResponse`, `FakeFetcher`, `FakeSession`
 - functions: `shifts_key`, `good_routes`, `read_log`, `day`, `sched_game`
 
+### `tests/test_ingest_refresh.py`
+Tests for the schedule walk's stop at the playoffs, and for --refresh-days (games corrected after they were
+- tests: 7
+- classes: `FakeResponse`, `FakeFetcher`
+- functions: `week`, `schedule_fetcher`, `save_game`, `read`, `game_fetcher`
+
 ### `tests/test_inspect_goal_strength.py`
 Tests for the goal-strength inspector's helpers. Made-up stints and events.
 - tests: 3
@@ -686,12 +702,12 @@ Tests for the Phase 4.1 shot-attempt logic. A tiny made-up game, no real data.
 ### `tests/test_similar_page.py`
 Smoke test of the Player Similarity Score page: it asks for a player, then shows his 15 closest matches in either
 - tests: 5
-- functions: `open_similar`, `entries_of_2025`
+- functions: `open_similar`, `entries_of_latest_season`
 
 ### `tests/test_similar_view.py`
 Tests for app/similar_view.py.
-- tests: 14
-- functions: `entry_row`, `similarity`, `percentiles`, `rgb_of`
+- tests: 25
+- functions: `entry_row`, `similarity`, `percentiles`, `rgb_of`, `minutes_frame`
 
 ### `tests/test_similarity.py`
 Tests for src/nhl_pipeline/transform/similarity.py.
@@ -752,70 +768,70 @@ Tests for zone_starts.py. A made-up game: home team 1, away team 2 (see test_lin
 
 ### staging
 
-- `boxscore_players` (2023: 52,468, 2024: 52,473, 2025: 52,478 rows)
-  columns: game_id, team_id, home_or_away, player_group, player_id, sweater_number, name, position, goals, assists, points, plus_minus, pim, hits, power_play_goals, sog, faceoff_winning_pctg, toi, blocked_shots, shifts, giveaways, takeaways, toi_seconds, even_strength_shots_against, power_play_shots_against, shorthanded_shots_against, save_shots_against, even_strength_goals_against, power_play_goals_against, shorthanded_goals_against, goals_against, starter, shots_against, saves, save_pctg, decision
-- `events` (2023: 413,676, 2024: 420,073, 2025: 413,859 rows)
+- `boxscore_players` (2023: 52,468, 2024: 52,473, 2025: 52,478, 2026: 16,840 rows)
+  columns: game_id, team_id, home_or_away, player_group, player_id, sweater_number, name, position, goals, assists, points, plus_minus, pim, hits, power_play_goals, sog, faceoff_winning_pctg, toi, blocked_shots, shifts, giveaways, takeaways, toi_seconds, even_strength_shots_against, power_play_shots_against, shorthanded_shots_against, save_shots_against, save_pctg, even_strength_goals_against, power_play_goals_against, shorthanded_goals_against, goals_against, starter, decision, shots_against, saves
+- `events` (2023: 413,676, 2024: 420,073, 2025: 413,859, 2026: 134,460 rows)
   columns: game_id, event_id, sort_order, period, period_type, time_in_period, seconds_in_period, game_seconds, seconds_remaining_in_period, event_type, event_type_code, situation_code, home_defending_side, event_owner_team_id, x_coord, y_coord, zone_code, shot_type, reason, secondary_reason, shooting_player_id, scoring_player_id, assist1_player_id, assist2_player_id, goalie_in_net_id, blocking_player_id, hitting_player_id, hittee_player_id, winning_player_id, losing_player_id, player_id, committed_by_player_id, drawn_by_player_id, served_by_player_id, penalty_desc_key, penalty_type_code, penalty_minutes, away_score, home_score, away_sog, home_sog, details_json
-- `games` (2023: 1,312, 2024: 1,312, 2025: 1,312 rows)
-  columns: game_id, game_type, game_date, start_time_utc, game_state, game_schedule_state, home_team_id, home_team, home_score, away_team_id, away_team, away_score, last_period_number, last_period_type, has_events, has_boxscore, shift_status, goals_check, shifts_backwards, shifts_overlapping
-- `players` (2023: 52,468, 2024: 52,473, 2025: 52,478 rows)
+- `games` (2023: 1,312, 2024: 1,312, 2025: 1,312, 2026: 421 rows)
+  columns: game_id, game_type, game_date, start_time_utc, game_state, game_schedule_state, home_team_id, home_team, home_score, away_team_id, away_team, away_score, last_period_number, last_period_type, has_events, has_boxscore, shift_status, goals_check, shifts_backwards, shifts_overlapping, shift_source
+- `players` (2023: 52,468, 2024: 52,473, 2025: 52,478, 2026: 16,840 rows)
   columns: game_id, team_id, player_id, first_name, last_name, sweater_number, position_code
-- `shifts` (2023: 988,964, 2024: 989,583, 2025: 984,474 rows)
+- `shifts` (2023: 988,964, 2024: 989,583, 2025: 984,474, 2026: 314,868 rows)
   columns: game_id, shift_id, player_id, first_name, last_name, team_id, team, period, shift_number, start_seconds_in_period, end_seconds_in_period, start_game_seconds, end_game_seconds, duration_seconds
 
 ### intermediate
 
-- `event_on_ice` (2023: 412,728, 2024: 419,251, 2025: 412,571 rows)
+- `event_on_ice` (2023: 412,728, 2024: 419,251, 2025: 412,571, 2026: 134,082 rows)
   columns: game_id, event_id, sort_order, period, game_seconds, event_type, event_owner_team_id, rule, situation_code, away_goalie_code, away_skaters_code, home_skaters_code, home_goalie_code, home_skaters_on_ice, away_skaters_on_ice, home_goalies_on_ice, away_goalies_on_ice, matches_situation, uses_conflicting_shift, home_skater_ids, away_skater_ids, home_goalie_ids, away_goalie_ids
-- `player_game_plus_minus` (2023: 33,908, 2024: 33,971, 2025: 34,387 rows)
+- `player_game_plus_minus` (2023: 33,908, 2024: 33,971, 2025: 34,387, 2026: 10,988 rows)
   columns: game_id, player_id, plus_minus
-- `shifts_clean` (2023: 986,050, 2024: 988,626, 2025: 981,922 rows)
+- `shifts_clean` (2023: 986,050, 2024: 988,626, 2025: 981,922, 2026: 314,554 rows)
   columns: game_id, player_id, team_id, period, start_game_seconds, end_game_seconds, is_goalie, has_conflict
 
 ### metrics
 
-- `goalie_season_display` (2023: 125, 2024: 145, 2025: 127 rows)
+- `goalie_season_display` (2023: 125, 2024: 145, 2025: 127, 2026: 94 rows)
   columns: season, player_id, name, position, kind, team_id, team, teams, games_played, toi_seconds, pim, shots_against, saves, goals_against, even_strength_shots_against, even_strength_goals_against, power_play_shots_against, power_play_goals_against, shorthanded_shots_against, shorthanded_goals_against, games_started, wins, losses, ot_losses, shutouts, toi_per_game_seconds, save_pct, even_strength_save_pct, power_play_save_pct, shorthanded_save_pct, goals_against_avg, shots_against_per_60
-- `goalie_season_totals` (2023: 121, 2024: 133, 2025: 125 rows)
+- `goalie_season_totals` (2023: 121, 2024: 133, 2025: 125, 2026: 92 rows)
   columns: season, player_id, team_id, name, position, games_played, first_game_date, toi_seconds, pim, shots_against, saves, goals_against, even_strength_shots_against, even_strength_goals_against, power_play_shots_against, power_play_goals_against, shorthanded_shots_against, shorthanded_goals_against, games_started, wins, losses, ot_losses, shutouts
-- `player_game_strength` (2023: 153,474, 2024: 148,632, 2025: 151,549 rows)
+- `player_game_strength` (2023: 153,474, 2024: 148,632, 2025: 151,549, 2026: 49,245 rows)
   columns: season, game_id, player_id, team_id, strength, skaters_for, skaters_against, goalies_for, goalies_against, seconds, for_goal, for_sog, for_miss, for_block, against_goal, against_sog, against_miss, against_block, ind_goal, ind_sog, ind_miss, ind_block, blocks_made, assists_primary, assists_secondary, hits_made, hits_taken, giveaways, takeaways, faceoff_wins, faceoff_losses, penalties_taken, penalties_drawn, penalty_minutes
-- `player_season_advanced` (2023: 5,091, 2024: 5,401, 2025: 5,270 rows)
+- `player_season_advanced` (2023: 5,091, 2024: 5,401, 2025: 5,270, 2026: 3,924 rows)
   columns: season, player_id, name, position, kind, team_id, team, teams, situation, games_played, games_included, seconds, cf, ca, ff, fa, sf, sa, gf, ga, icf, iff, isf, ig, blocks_made, off_seconds, off_cf, off_ca, off_ff, off_fa, off_sf, off_sa, off_gf, off_ga, cf_pct, ff_pct, sf_pct, gf_pct, cf_pct_rel, ff_pct_rel, sf_pct_rel, gf_pct_rel, cf_per_60, ca_per_60, ff_per_60, fa_per_60, sf_per_60, sa_per_60, gf_per_60, ga_per_60, icf_per_60, isf_per_60, ig_per_60, blocks_made_per_60
-- `player_season_app` (2023: 1,064, 2024: 1,129, 2025: 1,104 rows)
+- `player_season_app` (2023: 1,064, 2024: 1,129, 2025: 1,104, 2026: 826 rows)
   columns: season, player_id, name, position, kind, team_id, team, teams, games_played, goals, assists, points, plus_minus, pim, hits, power_play_goals, sog, blocked_shots, giveaways, takeaways, toi_seconds, shifts, toi_per_game_seconds, shooting_pct, goals_per_60, assists_per_60, points_per_60, shots_per_60, hits_per_60, blocks_per_60, giveaways_per_60, takeaways_per_60, minutes_5v5, cf_5v5, ca_5v5, cf_pct_5v5, cf_pct_rel_5v5, ff_pct_5v5, sf_pct_5v5, gf_5v5, ga_5v5, gf_pct_5v5, cf_per_60_5v5, ca_per_60_5v5, icf_5v5, isf_5v5, ig_5v5, blocks_made_5v5, pp_minutes, pp_goals, pp_assists, pp_points, pp_shots, pp_points_per_60, pp_team_share_pct, pk_minutes, pk_goals, pk_points, pk_ga, pk_ga_per_60, pk_team_share_pct, fo_faceoffs, fo_wins, fo_pct
-- `player_season_display` (2023: 1,064, 2024: 1,129, 2025: 1,104 rows)
+- `player_season_display` (2023: 1,064, 2024: 1,129, 2025: 1,104, 2026: 826 rows)
   columns: season, player_id, name, position, kind, team_id, team, teams, games_played, goals, assists, points, plus_minus, pim, hits, power_play_goals, sog, blocked_shots, giveaways, takeaways, toi_seconds, shifts, toi_per_game_seconds, shooting_pct, goals_per_60, assists_per_60, points_per_60, shots_per_60, hits_per_60, blocks_per_60, giveaways_per_60, takeaways_per_60
-- `player_season_faceoffs` (2023: 3,749, 2024: 3,961, 2025: 3,922 rows)
+- `player_season_faceoffs` (2023: 3,749, 2024: 3,961, 2025: 3,922, 2026: 2,717 rows)
   columns: season, player_id, name, position, kind, team_id, team, teams, situation, games_played, games_included, faceoffs, faceoff_wins, faceoff_losses, faceoff_pct
-- `player_season_percentiles` (2023: 26,796, 2024: 26,680, 2025: 27,260 rows)
+- `player_season_percentiles` (2023: 26,796, 2024: 26,680, 2025: 27,260, 2026: 23,084 rows)
   columns: season, player_id, name, position, position_group, team, teams, minutes_5v5, in_pool, stat, label, value, percentile, pool_size, higher_is_better, in_default_chart
-- `player_season_special_teams` (2023: 1,892, 2024: 2,007, 2025: 1,955 rows)
+- `player_season_special_teams` (2023: 1,892, 2024: 2,007, 2025: 1,955, 2026: 1,446 rows)
   columns: season, player_id, name, position, kind, team_id, team, teams, situation, games_played, games_included, seconds, team_seconds, goals, assists_primary, assists_secondary, assists, points, shots, gf, ga, included_goals, included_assists, included_points, included_shots, toi_per_game_seconds, team_share_pct, shooting_pct, goals_per_60, assists_per_60, points_per_60, shots_per_60, gf_per_60, ga_per_60
-- `player_season_totals` (2023: 995, 2024: 1,027, 2025: 1,023 rows)
+- `player_season_totals` (2023: 995, 2024: 1,027, 2025: 1,023, 2026: 811 rows)
   columns: season, player_id, team_id, name, position, games_played, first_game_date, goals, assists, points, plus_minus, pim, hits, power_play_goals, sog, blocked_shots, giveaways, takeaways, toi_seconds, shifts
-- `shot_attempts` (2023: 159,470, 2024: 156,084, 2025: 152,924 rows)
+- `shot_attempts` (2023: 159,470, 2024: 156,084, 2025: 152,924, 2026: 47,896 rows)
   columns: season, game_id, event_id, sort_order, period, period_type, seconds_in_period, game_seconds, attempt_type, shooter_id, team_id, opponent_team_id, is_home, shot_type, zone_code, x_raw, y_raw, x, y, goalie_id, blocker_id, blocker_is_teammate, skaters_for, skaters_against, goalie_for, goalie_against, score_for, score_against, has_on_ice, matches_situation, uses_conflicting_shift, skater_ids_for, skater_ids_against
-- `stints` (2023: 519,431, 2024: 523,494, 2025: 519,830 rows)
+- `stints` (2023: 519,431, 2024: 523,494, 2025: 519,830, 2026: 164,772 rows)
   columns: season, game_id, period, start_game_seconds, end_game_seconds, seconds, home_skater_ids, away_skater_ids, home_goalie_ids, away_goalie_ids, home_real_skaters, away_real_skaters, home_strength, away_strength
-- `team_game_special_teams` (2023: 2,624, 2024: 2,624, 2025: 2,624 rows)
+- `team_game_special_teams` (2023: 2,624, 2024: 2,624, 2025: 2,624, 2026: 842 rows)
   columns: season, game_id, team_id, opponent_team_id, pp_opportunities, pp_goals, times_shorthanded, pk_goals_against, sh_goals_for, sh_goals_against
-- `team_game_strength` (2023: 14,034, 2024: 13,518, 2025: 13,902 rows)
+- `team_game_strength` (2023: 14,034, 2024: 13,518, 2025: 13,902, 2026: 4,496 rows)
   columns: season, game_id, team_id, strength, skaters_for, skaters_against, goalies_for, goalies_against, seconds, for_goal, for_sog, for_miss, for_block, against_goal, against_sog, against_miss, against_block
-- `team_season_advanced` (2023: 160, 2024: 160, 2025: 160 rows)
+- `team_season_advanced` (2023: 160, 2024: 160, 2025: 160, 2026: 160 rows)
   columns: season, team_id, team, situation, games_played, games_included, seconds, cf, ca, ff, fa, sf, sa, gf, ga, cf_pct, ff_pct, sf_pct, gf_pct, cf_per_60, ca_per_60, ff_per_60, fa_per_60, sf_per_60, sa_per_60, gf_per_60, ga_per_60
-- `team_season_app` (2023: 32, 2024: 32, 2025: 32 rows)
+- `team_season_app` (2023: 32, 2024: 32, 2025: 32, 2026: 32 rows)
   columns: season, team_id, team, team_name, games_played, wins, losses, ot_losses, points, points_pct, regulation_wins, row, goals_for, goals_against, goal_diff, shots_for_per_game, shots_against_per_game, hits, blocked_shots, giveaways, takeaways, pim, cf_5v5, ca_5v5, cf_pct_5v5, ff_5v5, fa_5v5, ff_pct_5v5, sf_5v5, sa_5v5, sf_pct_5v5, gf_5v5, ga_5v5, gf_pct_5v5, pp_opportunities, pp_goals, pp_pct, times_shorthanded, pk_goals_against, pk_pct, sh_goals_for, sh_goals_against
-- `team_season_basic` (2023: 32, 2024: 32, 2025: 32 rows)
+- `team_season_basic` (2023: 32, 2024: 32, 2025: 32, 2026: 32 rows)
   columns: season, team_id, team, games_played, wins, losses, ot_losses, points, regulation_wins, row, goals_for, goals_against, shots_for, shots_against, pp_goals_for, pp_goals_against, hits, blocked_shots, giveaways, takeaways, pim, goal_diff, points_pct, goals_for_per_game, goals_against_per_game, shots_for_per_game, shots_against_per_game
-- `team_season_special_teams` (2023: 32, 2024: 32, 2025: 32 rows)
+- `team_season_special_teams` (2023: 32, 2024: 32, 2025: 32, 2026: 32 rows)
   columns: season, team_id, team, games_played, pp_opportunities, pp_goals, times_shorthanded, pk_goals_against, sh_goals_for, sh_goals_against, pp_pct, pk_pct, pp_opportunities_per_game, times_shorthanded_per_game
-- `unit_game_5v5` (2023: 164,879, 2024: 165,547, 2025: 165,646 rows)
+- `unit_game_5v5` (2023: 164,879, 2024: 165,547, 2025: 165,646, 2026: 53,486 rows)
   columns: season, game_id, team_id, unit_type, player_ids, seconds, for_goal, for_sog, for_miss, for_block, against_goal, against_sog, against_miss, against_block
-- `unit_season_5v5` (2023: 18,793, 2024: 19,567, 2025: 20,286 rows)
+- `unit_season_5v5` (2023: 18,793, 2024: 19,567, 2025: 20,286, 2026: 11,134 rows)
   columns: season, team_id, unit_type, player_ids, games, seconds, cf, ca, ff, fa, sf, sa, gf, ga, cf_pct, ff_pct, sf_pct, gf_pct, sh_pct, sv_pct, pdo, cf_per_60, ca_per_60, gf_per_60, ga_per_60
-- `unit_season_display` (2023: 2,035, 2024: 2,090, 2025: 2,080 rows)
+- `unit_season_display` (2023: 2,035, 2024: 2,090, 2025: 2,080, 2026: 833 rows)
   columns: season, unit_id, team_id, team, unit_type, label, positions, player_names, player_1_id, player_2_id, player_3_id, games, minutes, minutes_per_game, oz_starts, dz_starts, nz_starts, oz_start_pct, cf, ca, ff, fa, sf, sa, gf, ga, cf_pct, ff_pct, sf_pct, gf_pct, sh_pct, sv_pct, pdo, cf_per_60, ca_per_60, gf_per_60, ga_per_60
-- `unit_zone_starts_5v5` (2023: 7,779, 2024: 7,859, 2025: 8,194 rows)
+- `unit_zone_starts_5v5` (2023: 7,779, 2024: 7,859, 2025: 8,194, 2026: 3,933 rows)
   columns: season, team_id, unit_type, player_ids, oz, dz, nz, oz_start_pct
 

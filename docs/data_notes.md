@@ -45,6 +45,12 @@ all-situations league Corsi for matches Natural Stat Trick's 777,260 with 777,25
 from either source would be left out of every table built from stints; the advanced tables carry both
 `games_played` and `games_included` so the app can show them side by side.
 
+**110 games of 2026-27 (so far) also have no API shifts**, in two blocks of consecutive game ids (2026020154 to
+2026020203 and 2026020299 to 2026020358), which looks like the NHL's shift service missing whole dates. Asking again
+(`ingest_season.py --recheck-empty`) returned nothing new. The HTML fill handled all 110 (82,056 shifts, every game
+within 2 seconds of the boxscore). The weekly update runs the fill every time and stops if any game cannot be
+filled.
+
 **One game's shift chart held another game's shifts.** The chart for 2025020565 (NJD-BUF) also
 had the shifts of SJS-VGK, 667 rows. Shifts by a team that is not in the game are removed.
 
@@ -376,3 +382,52 @@ skaters match in 2023, 2024 and 2025. The NST files are not committed.
   places in 4v4 and goalie-out states. Probably the exact second at which a penalty starts or ends or a goalie
   leaves the ice; about 1.8 seconds per team-game. Cause not found; no stat a fan reads changes.
 - **Team shot totals** differ by 0.03-0.1% (2025 shots on goal are 0.06% above NST's). Cause not found.
+
+## Edge cases
+
+What the pipeline and the app do about the cases that could otherwise give a wrong or misleading number.
+
+**Taken care of**
+
+- **No shift chart for a game** (57 games in 2024-25, 110 so far in 2026-27): marked when downloaded, filled from the
+  HTML reports, each game held back if a player's shift time differs from the boxscore by more than 2 seconds. The
+  weekly update stops if any game cannot be filled.
+- **Duplicate, overlapping or other-game shifts:** cleaned before the on-ice join. In 2026-27, 314 of 314,868 shift
+  rows were dropped, none for a wrong team, and plus/minus matches the boxscore for 99.91% of skater-games.
+- **A player traded during a season:** one combined row (team "TOT") next to each team's row. Windows of seasons use
+  the combined row, so nobody is counted twice.
+- **A goalie who shoots, or is named in other events:** counted for the team and for the skaters on the ice, with no
+  skater row of his own.
+- **A goalie pulled, or a penalty shot:** a team with its goalie pulled counts one skater short when deciding whether
+  a goal is a power-play goal, and a penalty-shot goal counts for no one's plus/minus.
+- **Games that are not finished:** only games in the final state are downloaded; rerunning picks up the rest.
+- **A download that is interrupted:** a game is complete only when all its files are on disk, so rerunning resumes.
+- **A season in progress:** it has no minimum of 5v5 minutes, so every skater is ranked and listed, and a skater with
+  under 200 minutes is marked as a small sample in the similarity picker and matches. 200 is a third of the 600-minute
+  pool, about what a third of a season gives.
+- **A window of seasons over a season in progress:** the window ends at the last full season (`--through`), so a part
+  season never outweighs full ones.
+- **A stat whose counting changed between seasons** (giveaways and takeaways): left out of windows.
+- **Two players with one name:** matched by player id everywhere; the comparison chart labels the second one "(2)".
+- **A player who left the league:** every pool player of every season can be picked, so older players can be
+  compared with newer ones.
+- **A season of 84 games** (2026-27, 1,344 games, 84 per team; `scripts/check_season_schedule.py`): the rates are per
+  60 minutes, not per game, so they are not affected.
+- **The season list in the app and the exported data disagreeing:** `tests/test_app_data_consistency.py` fails if
+  `config/settings.py` and `app_data/` list different seasons, or a window does not end at the newest finished season.
+- **A game corrected after it was played** (a goal or assist given to another player): `ingest_season.py
+  --refresh-days 7` downloads the play-by-play and the boxscore again for the last week's games, and replaces a saved
+  file only when the new response is good. The weekly update uses it. A correction made later than a week after the
+  game is not picked up.
+- **A game moved or played late in the schedule:** the schedule walk follows the NHL's own next-week dates and stops at
+  the first week with a playoff game, or on July 31, instead of April 30. It still starts on October 1.
+- **A bad week:** the weekly update stops at the first failed step, and when plus/minus agreement with the boxscore
+  falls below 99%. `app_data/` is the last thing it writes, so the app never sees a half-built week.
+
+**Not taken care of yet**
+
+- **A small sample can still get an extreme percentile.** A rate over 26 minutes is noise; the percentile ranks it as
+  if it were not. Marked, not corrected.
+- **A skater who changes position** is ranked in one group only; a window uses the position he played most.
+- **A change in the NHL's API or HTML report layout:** the checks in the weekly update would stop the run, but nothing
+  tests that they do.

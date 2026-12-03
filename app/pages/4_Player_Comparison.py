@@ -6,8 +6,6 @@ import loaders
 import streamlit as st
 from shared import settings
 
-# The ranking pool's minimum 5v5 minutes (build_player_percentiles.py --min-minutes). Only used in the note below.
-POOL_MINUTES = 600
 ROW_HEIGHT = 35  # pixels of one table row in st.dataframe
 
 st.set_page_config(page_title="Player Comparison - NHL Analytics", layout="wide")
@@ -74,9 +72,13 @@ frame = compare_view.comparison(table_a, player_a, label_a, table_b, player_b, l
 
 outside = compare_view.players_outside_pool(frame)
 if outside:
+    # Each side's own minimum: a season in progress asks for a share of a full season's minutes, which grows weekly.
+    minimums = {label_a: compare_view.pool_line(table_a), label_b: compare_view.pool_line(table_b)}
+    named = [f"{player} (under {minimums[player]:.0f} minutes of 5v5)" for player in outside]
     st.warning(
-        f"{' and '.join(outside)}: under {POOL_MINUTES} minutes of 5v5 ice time in the period shown. The percentile "
-        "ranks him against players who played more, but on little ice time, so it can swing a lot."
+        f"{' and '.join(named)}: little ice time in the period shown. His percentiles are pulled toward the average "
+        "for his position, then ranked against players who played more, so they swing less than his raw numbers, but "
+        "they still rest on little play."
     )
 if compare_view.window_size(season_a) is not None or compare_view.window_size(season_b) is not None:
     st.caption(

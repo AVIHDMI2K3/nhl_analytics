@@ -10,6 +10,14 @@ players of the same group (forwards: C, L, R; defensemen: D) in the same season 
   in_pool     whether the player himself reached the minimum. A player below it still gets a percentile, computed
               against the pool, and is marked in_pool = False so the app can say the sample is small.
 
+Small samples. A rate over little ice time is mostly luck (a skater with 5 minutes and no goals would rank last in the
+league). With `prior_minutes` above 0, the value of a skater who is not in the pool is pulled toward the average of
+his position group's pool before it is ranked: he keeps minutes / (minutes + prior_minutes) of his own value and the
+rest comes from the average. A skater in the pool is not changed, and neither is the stored `value`. The ranking
+without the pull is kept as `percentile_raw`. Chosen with scripts/backtest_small_samples.py (prior 100 minutes). The
+pool's minimum is 600 minutes in a finished season and the same share of 600 as of the season played in one in
+progress (`pool_line`), and it is stored on every row as `pool_minutes`.
+
 Every stat in STATS gets a percentile (the charts show DEFAULT_CHART, a user can add the others). Stats come from
 two tables: `display` (player_season_display, boxscore totals, all situations) and `advanced`
 (player_season_advanced, 5v5 rows). One row per player is used: the combined row of a traded player, else his only row.
@@ -17,6 +25,11 @@ two tables: `display` (player_season_display, boxscore totals, all situations) a
 
 FORWARDS = {"C", "L", "R", "LW", "RW", "F"}
 GROUPS = ("F", "D")
+POOL_MINUTES = 600  # the pool's minimum 5v5 minutes in a full season
+PRIOR_MINUTES = 100  # how many minutes of average play a small sample is mixed with (see the module docstring)
+SEASON_GAMES = 84  # regular-season games per team from 2026-27
+EARLIER_SEASON_GAMES = 82
+UNADJUSTED_STATS = ("toi_per_game",)  # usage is not a rate over the sample, so a small sample is not pulled
 
 # key, label, source table, column, higher is better, scale (the column is divided by it)
 STATS = [
@@ -92,6 +105,25 @@ def one_row_per_player(rows):
     return chosen
 
 
+def season_games(season):
+    """Regular-season games per team: 84 from 2026-27 (season 2026), 82 before."""
+    return SEASON_GAMES if season >= 2026 else EARLIER_SEASON_GAMES
+
+
+def pool_line(season, games_played, pool_minutes=POOL_MINUTES):
+    """The pool's minimum 5v5 minutes: `pool_minutes` for a full season, the same share of it as of the season played
+    for one in progress. `games_played` is the most games any team has played so far."""
+    length = season_games(season)
+    return round(pool_minutes * min(games_played, length) / length, 1)
+
+
+def shrink(value, anchor, minutes, prior_minutes):
+    """`value` pulled toward `anchor`: it keeps minutes / (minutes + prior_minutes) of itself, so a skater with no
+    minutes is the anchor and one with many is hardly changed."""
+    weight = minutes / (minutes + prior_minutes)
+    return weight * value + (1 - weight) * anchor
+
+
 def percentile_rank(value, pool_values, higher_is_better=True):
     """0-100 rank of `value` in `pool_values` (ties share their place); None without a value or a pool."""
     if value is None or not pool_values:
@@ -111,8 +143,11 @@ def stat_value(stat, display_row, advanced_row):
     return None if value is None else value / scale
 
 
-def build_percentile_rows(season, display_rows, advanced_rows, min_minutes=600, stats=STATS):
+def build_percentile_rows(season, display_rows, advanced_rows, min_minutes=600, stats=STATS, prior_minutes=0):
     """Long rows, one per player and stat: value, percentile, pool size and whether he is in the pool.
+
+    `prior_minutes` above 0 pulls the values of the players outside the pool toward the pool's average before ranking
+    them (see the module docstring); `percentile_raw` is the percentile without the pull.
 
     `display_rows` are player_season_display rows, `advanced_rows` the 5v5 rows of player_season_advanced."""
     display = one_row_per_player(display_rows)
@@ -136,6 +171,8 @@ def build_percentile_rows(season, display_rows, advanced_rows, min_minutes=600, 
             if value is not None:
                 pools.setdefault((group, stat[0]), []).append(value)
 
+    averages = {key: sum(values) / len(values) for key, values in pools.items()}
+
     out = []
     for player_id in sorted(players):
         row, adv, group, minutes, in_pool = players[player_id]
@@ -143,6 +180,9 @@ def build_percentile_rows(season, display_rows, advanced_rows, min_minutes=600, 
             stat = STATS_BY_KEY.get(key) or next(s for s in stats if s[0] == key)
             value = stat_value(stat, row, adv)
             pool = pools.get((group, key), [])
+            raw = percentile_rank(value, pool, higher)
+            adjusted = prior_minutes > 0 and not in_pool and value is not None and pool and key not in UNADJUSTED_STATS
+            ranked = shrink(value, averages[(group, key)], minutes, prior_minutes) if adjusted else value
             out.append(
                 {
                     "season": season,
@@ -157,10 +197,12 @@ def build_percentile_rows(season, display_rows, advanced_rows, min_minutes=600, 
                     "stat": key,
                     "label": label,
                     "value": value,
-                    "percentile": percentile_rank(value, pool, higher),
+                    "percentile": percentile_rank(ranked, pool, higher) if adjusted else raw,
                     "pool_size": len(pool),
                     "higher_is_better": higher,
                     "in_default_chart": key in DEFAULT_CHART[group],
+                    "percentile_raw": raw,
+                    "pool_minutes": float(min_minutes),
                 }
             )
     return out

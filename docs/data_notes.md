@@ -316,7 +316,30 @@ agrees with the code at 99.86-99.91% of shot attempts.
   1.63 per 60, the fewest of the defensemen). The app should show the value next to the percentile.
 - **Pool minimum.** 600 minutes of 5v5 keeps about 340-350 forwards and 195-200 defensemen per season (about 11 forwards
   and 6 defensemen per team, from `scripts/diagnose_skater_minutes.py`). A skater below it is ranked against the pool but
-  is not part of it and has no similarity list. A skater who was injured or traded can fall below it.
+  is not part of it and has no similarity list. A skater who was injured or traded can fall below it. In a season in
+  progress the minimum is the same share of 600 minutes as of the games played (`pool_line` in `percentiles.py`: the most
+  games any skater has played over the season's length, 84 games from 2026-27 and 82 before), so it rises with every game;
+  207.1 minutes at the start of December 2026, which keeps 327 of 522 forwards and 187 of 274 defensemen. It is stored on
+  every row as `pool_minutes`.
+- **Small samples.** A rate over little ice time is mostly luck: with every skater ranked the way the season in progress
+  used to be, the skaters with under the minimum made up 50% of the top tenth and 88% of the bottom tenth of a stat in
+  2025, against 42% of all skaters, and a skater with 5 minutes and no goals was ranked last on everything. A skater below
+  the pool minimum now has each value pulled toward the average of his position group's pool before it is ranked against
+  the pool: he keeps minutes / (minutes + 100) of his own value, so 5 minutes is the average, 100 minutes is half and
+  half, and a skater in the pool is not changed at all. The stored `value` stays the real one, and `percentile_raw` is the
+  percentile without the pull. Time on ice per game is not pulled (usage is not a rate over the sample). The way of
+  ranking and the 100 minutes were chosen with `scripts/backtest_small_samples.py`, which pretends 2023, 2024 and 2025 are
+  played only to 10%, 25% and 50% of the games, ranks the skaters on that part and measures how far each percentile is
+  from the skater's percentile at the end of the season. Mean error on the skaters under the minimum, in percentile
+  points, over the three seasons: 24.1, 21.7 and 16.6 for this method, against 30.5, 23.9 and 17.6 with no pull, for
+  the 10%, 25% and 50% marks; the skaters over the minimum are ranked exactly as before. Pulling everyone a little (not
+  only the small samples) made the skaters over the minimum worse, a prior of 400 minutes was worse than none at the 50%
+  mark, and a weight that reaches 1 at the minimum (no jump between 599 and 601 minutes) was 1 to 4 points worse than
+  the one used, so the jump stays. Limits: 15 of the 29 stats were tested (the 5v5 ones that come from
+  `player_game_strength`), the other stats use 5v5 minutes as the sample size although goals, assists, hits and the like
+  are counted over all situations, and the error left on skaters with little play is still large (about 22 percentile
+  points at 25% of the season). The percentiles of a skater under the minimum stay less reliable than the others and are
+  marked in the app.
 - **Hits, blocks, takeaways and giveaways are counted by each arena's scorers**, so they differ from rink to rink and
   the league totals of giveaways and takeaways moved sharply between seasons (see "Other counting stats"). Percentiles
   within a season soften this but do not remove it. These stats are in the physical category of the similarity (but not
@@ -402,9 +425,14 @@ What the pipeline and the app do about the cases that could otherwise give a wro
   a goal is a power-play goal, and a penalty-shot goal counts for no one's plus/minus.
 - **Games that are not finished:** only games in the final state are downloaded; rerunning picks up the rest.
 - **A download that is interrupted:** a game is complete only when all its files are on disk, so rerunning resumes.
-- **A season in progress:** it has no minimum of 5v5 minutes, so every skater is ranked and listed, and a skater with
-  under 200 minutes is marked as a small sample in the similarity picker and matches. 200 is a third of the 600-minute
-  pool, about what a third of a season gives.
+- **A season in progress:** the pool asks for the same share of 600 minutes of 5v5 as of the games played (207.1 minutes
+  at the start of December 2026), so a skater with a few shifts is not ranked with the others. The minimum is worked out
+  by the percentile build (`--min-minutes auto`), stored in the table, and rises with every weekly update; skaters under
+  it are not listed in the similarity page, as in a finished season.
+- **A small sample:** a skater under the pool minimum is pulled toward the average of his position group before he is
+  ranked (prior of 100 minutes, `--prior-minutes`), in every season and window, so a few shifts neither rank him first
+  nor last; the real value and the unadjusted percentile (`percentile_raw`) are kept. See "Small samples" under
+  "Percentiles and similarity".
 - **A window of seasons over a season in progress:** the window ends at the last full season (`--through`), so a part
   season never outweighs full ones.
 - **A stat whose counting changed between seasons** (giveaways and takeaways): left out of windows.
@@ -426,8 +454,12 @@ What the pipeline and the app do about the cases that could otherwise give a wro
 
 **Not taken care of yet**
 
-- **A small sample can still get an extreme percentile.** A rate over 26 minutes is noise; the percentile ranks it as
-  if it were not. Marked, not corrected.
+- **A small sample is still uncertain.** The pull reduces the error of a percentile on little play (about a fifth early in
+  a season, a few percent late) but a skater with 100 minutes can still be well off, and 14 of the 29 stats were not
+  tested. The skaters under the pool minimum are marked as such in the app.
+- **A skater just under the pool minimum** is pulled by about 14% (prior 100 at 600 minutes) while one just over is not
+  pulled at all, so two skaters with almost the same minutes can differ by a point or two. A smoother weight was tested
+  and was less accurate.
 - **A skater who changes position** is ranked in one group only; a window uses the position he played most.
 - **A change in the NHL's API or HTML report layout:** the checks in the weekly update would stop the run, but nothing
   tests that they do.

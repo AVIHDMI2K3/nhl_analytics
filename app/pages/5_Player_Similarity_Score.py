@@ -28,8 +28,11 @@ every_season = mode == "all_seasons"
 
 
 def small_below(each):
-    """The minutes of 5v5 under which a skater of that season is a small sample (it grows as the season is played)."""
-    return similar_view.small_sample_minutes(each, loaders.load_teams(each))
+    """The minutes of 5v5 under which a skater of that season is not in the pool (it grows as the season is played):
+    the table's own minimum, or one worked out from the games played for a table that does not carry it."""
+    return compare_view.pool_line(
+        loaders.load_percentiles(each), similar_view.small_sample_minutes(each, loaders.load_teams(each))
+    )
 
 
 season = season_column.selectbox(
@@ -67,15 +70,14 @@ if every_season:
     st.caption(
         f"Every skater of every season is listed, each season on its own, so you can start from any player and "
         f"year, including players no longer in the league. A finished season needs {similar_view.POOL_MINUTES} "
-        "minutes of 5v5 ice time per skater; the season in progress has no minimum."
+        "minutes of 5v5 ice time per skater; the season in progress needs a share of that, growing with each game."
     )
 elif size is None:
-    minimum = similar_view.pool_minimum(names)
-    if minimum is not None and minimum < similar_view.POOL_MINUTES:
+    if small_below(season) < similar_view.POOL_MINUTES:
         st.caption(
-            f"This season is still in progress, so every skater is listed, however little he has played. Skaters "
-            f"with under {small_below(season):.0f} minutes of 5v5 so far (that line rises with every game played) are "
-            "marked as a small sample: their percentiles rest on too little play to trust."
+            f"This season is still in progress, so the minimum is the same share of {similar_view.POOL_MINUTES} "
+            f"minutes of 5v5 ice time as of the season played: {small_below(season):.0f} now, rising with every game. "
+            "Skaters under it are not listed, because their percentiles rest on too little play to compare."
         )
     else:
         st.caption(

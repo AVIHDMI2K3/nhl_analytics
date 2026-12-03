@@ -5,12 +5,16 @@ build_player_advanced.py:
 
     python src/nhl_pipeline/transform/build_player_percentiles.py --season 2025
     python src/nhl_pipeline/transform/build_player_percentiles.py --season 2025 --min-minutes 500
+    python src/nhl_pipeline/transform/build_player_percentiles.py --season 2025 --prior-minutes 0   (no pull)
 
 Reads  data/metrics/season=2025/player_season_display.parquet, player_season_advanced.parquet
 Writes data/metrics/season=2025/player_season_percentiles.parquet   one row per skater and stat
 
 See percentiles.py for the pools and the percentile rule. Forwards are ranked against forwards and defensemen against
-defensemen, each season on its own, among players with at least --min-minutes of 5v5 time (default 600).
+defensemen, each season on its own, among players with at least --min-minutes of 5v5 time. The default, `auto`, is 600
+for a finished season and the same share of 600 as of the season played for one in progress (the most games a skater of
+the season has played, over the season's length), so the minimum rises with every game. A skater under it is pulled
+toward the pool's average before he is ranked, by --prior-minutes (default 100; 0 turns it off). See percentiles.py.
 """
 
 import argparse
@@ -18,7 +22,7 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
-from percentiles import DEFAULT_CHART, GROUPS, STATS_BY_KEY, build_percentile_rows
+from percentiles import DEFAULT_CHART, GROUPS, PRIOR_MINUTES, STATS_BY_KEY, build_percentile_rows, pool_line
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 METRICS_ROOT = REPO_ROOT / "data" / "metrics"
@@ -41,22 +45,36 @@ SCHEMA = pa.schema(
         ("pool_size", pa.int64()),
         ("higher_is_better", pa.bool_()),
         ("in_default_chart", pa.bool_()),
+        ("percentile_raw", pa.float64()),
+        ("pool_minutes", pa.float64()),
     ]
 )
 SAMPLE_PLAYERS = ("McDavid", "Makar", "Matthews", "Hedman", "Hughes")
 
 
+def resolve_min_minutes(value, season, display_rows):
+    """The pool's minimum minutes: `value` as a number, or for "auto" the season's own (see pool_line)."""
+    if str(value).lower() != "auto":
+        return float(value)
+    played = max((row["games_played"] or 0 for row in display_rows), default=0)
+    return pool_line(season, played)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build the skater percentile table for one season.")
     parser.add_argument("--season", type=int, required=True)
-    parser.add_argument("--min-minutes", type=float, default=DEFAULT_MIN_MINUTES)
+    parser.add_argument("--min-minutes", default="auto", help='minimum 5v5 minutes of the pool, or "auto" (see above)')
+    parser.add_argument("--prior-minutes", type=float, default=PRIOR_MINUTES, help="0 turns the small-sample pull off")
     parser.add_argument("--metrics-root", type=Path, default=METRICS_ROOT)
     args = parser.parse_args()
 
     metrics = args.metrics_root / f"season={args.season}"
     display = pq.read_table(metrics / "player_season_display.parquet").to_pylist()
     advanced = pq.read_table(metrics / "player_season_advanced.parquet").to_pylist()
-    rows = build_percentile_rows(args.season, display, advanced, min_minutes=args.min_minutes)
+    min_minutes = resolve_min_minutes(args.min_minutes, args.season, display)
+    rows = build_percentile_rows(
+        args.season, display, advanced, min_minutes=min_minutes, prior_minutes=args.prior_minutes
+    )
     out = metrics / "player_season_percentiles.parquet"
     pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), out, compression="zstd")
 
@@ -65,7 +83,11 @@ def main():
     for group in GROUPS:
         members = [r for r in players.values() if r["position_group"] == group]
         pool = sum(1 for r in members if r["in_pool"])
-        print(f"  {group}: {len(members)} skaters, {pool} in the pool (at least {args.min_minutes:g} min of 5v5)")
+        print(f"  {group}: {len(members)} skaters, {pool} in the pool (at least {min_minutes:g} min of 5v5)")
+    if args.prior_minutes > 0:
+        print(
+            f"  skaters outside the pool are pulled toward the average with a prior of {args.prior_minutes:g} minutes"
+        )
 
     for r in sorted(
         (r for r in players.values() if any(s in r["name"] for s in SAMPLE_PLAYERS) and r["in_pool"]),

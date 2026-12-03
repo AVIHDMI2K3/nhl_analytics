@@ -15,7 +15,8 @@ Writes data/metrics/window=3/player_window_percentiles.parquet   one row per ska
 
 Same columns as the one-season table, plus `seasons_played` (how many of the window's seasons the player played) and
 `window` (the number of seasons). Counts are added up over the window and the rates worked out from the sums, and a
-player is in the pool with at least --min-minutes of 5v5 time over the whole window. Giveaways and takeaways are left
+player is in the pool with at least --min-minutes of 5v5 time over the whole window; one outside it is pulled toward the
+pool's average by --prior-minutes (default 100, 0 turns it off; see percentiles.py). Giveaways and takeaways are left
 out. See windows.py.
 """
 
@@ -25,7 +26,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 from build_player_percentiles import DEFAULT_MIN_MINUTES, METRICS_ROOT, SAMPLE_PLAYERS, SCHEMA
-from percentiles import GROUPS
+from percentiles import GROUPS, PRIOR_MINUTES
 from windows import build_window_percentile_rows, latest_window
 
 DEFAULT_SIZE = 3
@@ -43,7 +44,7 @@ def available_seasons(metrics_root):
     return sorted(seasons)
 
 
-def build_window(metrics_root, size, min_minutes=DEFAULT_MIN_MINUTES, through=None):
+def build_window(metrics_root, size, min_minutes=DEFAULT_MIN_MINUTES, through=None, prior_minutes=0):
     """(the seasons of the window, percentile rows) for the last `size` seasons under `metrics_root`, up to the season
     `through` when it is given (the latest season built otherwise)."""
     built = [season for season in available_seasons(metrics_root) if through is None or season <= through]
@@ -56,7 +57,9 @@ def build_window(metrics_root, size, min_minutes=DEFAULT_MIN_MINUTES, through=No
         folder = Path(metrics_root) / f"season={season}"
         display[season] = pq.read_table(folder / DISPLAY_FILE).to_pylist()
         advanced[season] = pq.read_table(folder / ADVANCED_FILE).to_pylist()
-    rows = build_window_percentile_rows(seasons[-1], display, advanced, min_minutes=min_minutes)
+    rows = build_window_percentile_rows(
+        seasons[-1], display, advanced, min_minutes=min_minutes, prior_minutes=prior_minutes
+    )
     return seasons, [{**row, "window": size} for row in rows]
 
 
@@ -65,10 +68,11 @@ def main():
     parser.add_argument("--size", type=int, default=DEFAULT_SIZE, help="number of seasons, counted back from the last")
     parser.add_argument("--through", type=int, help="the window's last season (the latest season built by default)")
     parser.add_argument("--min-minutes", type=float, default=DEFAULT_MIN_MINUTES)
+    parser.add_argument("--prior-minutes", type=float, default=PRIOR_MINUTES, help="0 turns the small-sample pull off")
     parser.add_argument("--metrics-root", type=Path, default=METRICS_ROOT)
     args = parser.parse_args()
 
-    seasons, rows = build_window(args.metrics_root, args.size, args.min_minutes, args.through)
+    seasons, rows = build_window(args.metrics_root, args.size, args.min_minutes, args.through, args.prior_minutes)
     out = args.metrics_root / f"window={args.size}" / "player_window_percentiles.parquet"
     out.parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(rows, schema=WINDOW_SCHEMA), out, compression="zstd")

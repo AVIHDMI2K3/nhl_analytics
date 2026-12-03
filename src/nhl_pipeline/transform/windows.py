@@ -87,7 +87,7 @@ def combine_advanced(advanced_by_season):
     return out
 
 
-def build_window_percentile_rows(season, display_by_season, advanced_by_season, min_minutes=600):
+def build_window_percentile_rows(season, display_by_season, advanced_by_season, min_minutes=600, prior_minutes=0):
     """Percentile rows of the window (the layout of percentiles.build_percentile_rows) plus `seasons_played`.
 
     `season` labels the rows (the window's last season). `display_by_season` is {season: player_season_display rows}
@@ -98,6 +98,7 @@ def build_window_percentile_rows(season, display_by_season, advanced_by_season, 
         combine_advanced(advanced_by_season),
         min_minutes=min_minutes,
         stats=WINDOW_STATS,
+        prior_minutes=prior_minutes,
     )
     played = {player_id: len(seasons) for player_id, seasons in per_player(display_by_season).items()}
     return [{**row, "seasons_played": played[row["player_id"]]} for row in rows]

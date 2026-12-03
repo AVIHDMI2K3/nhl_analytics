@@ -75,8 +75,8 @@ foreach ($build in $builds) {
     Invoke-Step $build @("$transform/$build.py", "--season", $Season)
 }
 
-# 5. Percentiles (the season in progress has no minimum of minutes), then similarity over every season.
-Invoke-Step "Build the percentiles" @("$transform/build_player_percentiles.py", "--season", $Season, "--min-minutes", "0")
+# 5. Percentiles (the pool minimum and the small-sample pull are worked out from the games played), then similarity over every season.
+Invoke-Step "Build the percentiles" @("$transform/build_player_percentiles.py", "--season", $Season)
 Invoke-Step "Build the similarity table" @("$transform/build_player_similarity.py")
 
 # 6. Copy what the app reads, then test.
@@ -89,4 +89,5 @@ Write-Host ""
 Write-Host "Done. Changed files in app_data:"
 git status --short app_data
 Write-Host "Look at the app, then commit app_data (for example: Update 2026-27 through <date>)."
+
 

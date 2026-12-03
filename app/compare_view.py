@@ -97,6 +97,14 @@ def comparison(first_table, first_id, first_label, second_table, second_id, seco
     return frame.sort_values("order", kind="stable")[columns].reset_index(drop=True)
 
 
+def pool_line(percentiles, default=600):
+    """The minimum minutes of 5v5 the ranking pool of a percentile table asks for (its `pool_minutes` column, the same
+    on every row), or `default` for a table built before that column existed."""
+    if "pool_minutes" in percentiles.columns and len(percentiles) and pd.notna(percentiles["pool_minutes"].iloc[0]):
+        return float(percentiles["pool_minutes"].iloc[0])
+    return float(default)
+
+
 def players_outside_pool(frame):
     """The players of a `comparison` frame who are below the ranking pool's minimum 5v5 time. Their percentiles are
     still ranked against the pool but rest on little ice time."""

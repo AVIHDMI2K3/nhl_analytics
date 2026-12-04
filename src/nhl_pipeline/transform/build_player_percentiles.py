@@ -18,14 +18,27 @@ toward the pool's average before he is ranked, by --prior-minutes (default 100; 
 """
 
 import argparse
+import sys
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
-from percentiles import DEFAULT_CHART, GROUPS, PRIOR_MINUTES, STATS_BY_KEY, build_percentile_rows, pool_line
+from percentiles import (
+    DEFAULT_CHART,
+    GROUPS,
+    PRIOR_MINUTES,
+    STATS_BY_KEY,
+    build_percentile_rows,
+    pool_line,
+    season_games,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "src" / "nhl_pipeline" / "ingest"))  # the reader of the season length
+from season_length import read_games_per_team  # noqa: E402
+
 METRICS_ROOT = REPO_ROOT / "data" / "metrics"
+RAW_ROOT = REPO_ROOT / "data" / "raw"
 DEFAULT_MIN_MINUTES = 600
 SCHEMA = pa.schema(
     [
@@ -52,12 +65,19 @@ SCHEMA = pa.schema(
 SAMPLE_PLAYERS = ("McDavid", "Makar", "Matthews", "Hedman", "Hughes")
 
 
-def resolve_min_minutes(value, season, display_rows):
+def resolve_min_minutes(value, season, display_rows, length=None):
     """The pool's minimum minutes: `value` as a number, or for "auto" the season's own (see pool_line)."""
     if str(value).lower() != "auto":
         return float(value)
     played = max((row["games_played"] or 0 for row in display_rows), default=0)
-    return pool_line(season, played)
+    return pool_line(season, played, length=length)
+
+
+def length_note(season, length):
+    """Where the season's length came from, for the printout."""
+    if length:
+        return f"season length: {length} games per team (from the NHL's schedule file)"
+    return f"season length: {season_games(season)} games per team (no NHL file saved; the 84/82 rule)"
 
 
 def main():
@@ -66,12 +86,15 @@ def main():
     parser.add_argument("--min-minutes", default="auto", help='minimum 5v5 minutes of the pool, or "auto" (see above)')
     parser.add_argument("--prior-minutes", type=float, default=PRIOR_MINUTES, help="0 turns the small-sample pull off")
     parser.add_argument("--metrics-root", type=Path, default=METRICS_ROOT)
+    parser.add_argument("--raw-root", type=Path, default=RAW_ROOT, help="where the ingest saved the season length")
     args = parser.parse_args()
 
     metrics = args.metrics_root / f"season={args.season}"
     display = pq.read_table(metrics / "player_season_display.parquet").to_pylist()
     advanced = pq.read_table(metrics / "player_season_advanced.parquet").to_pylist()
-    min_minutes = resolve_min_minutes(args.min_minutes, args.season, display)
+    length = read_games_per_team(args.raw_root, args.season)
+    min_minutes = resolve_min_minutes(args.min_minutes, args.season, display, length)
+    print(length_note(args.season, length))
     rows = build_percentile_rows(
         args.season, display, advanced, min_minutes=min_minutes, prior_minutes=args.prior_minutes
     )

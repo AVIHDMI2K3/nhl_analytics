@@ -8,7 +8,7 @@ at and not explained.
 ## Where the data comes from
 
 All of it is the NHL's own web services, which are not officially documented and could change:
-the schedule, play-by-play and boxscore come from `api-web.nhle.com`; the shift charts and the
+the schedule, play-by-play, boxscore, season start date and season length come from `api-web.nhle.com`; the shift charts and the
 season time-on-ice totals used for checking come from `api.nhle.com/stats`. Our checks compare
 our numbers with the boxscore and the season totals. Agreement shows we reproduce the NHL's own
 figures. It does not by itself show that those figures are right, and we do not know how the
@@ -318,9 +318,11 @@ agrees with the code at 99.86-99.91% of shot attempts.
   and 6 defensemen per team, from `scripts/diagnose_skater_minutes.py`). A skater below it is ranked against the pool but
   is not part of it and has no similarity list. A skater who was injured or traded can fall below it. In a season in
   progress the minimum is the same share of 600 minutes as of the games played (`pool_line` in `percentiles.py`: the most
-  games any skater has played over the season's length, 84 games from 2026-27 and 82 before), so it rises with every game;
-  207.1 minutes at the start of December 2026, which keeps 327 of 522 forwards and 187 of 274 defensemen. It is stored on
-  every row as `pool_minutes`.
+  games any skater has played over the season's length), so it rises with every game; 214.3 minutes after 30 games
+  (3 December 2026), which keeps 334 of 525 forwards and 188 of 275 defensemen. The length is read from the NHL's schedule
+  of one team, saved by the ingest (`season_length.py`): 82 for 2023-2025 and 84 for 2026. The fixed rule (84 from 2026-27,
+  82 before) is only the fallback when that file is missing. The minimum is stored on every row as `pool_minutes`, and the
+  app reads it from there.
 - **Small samples.** A rate over little ice time is mostly luck: with every skater ranked the way the season in progress
   used to be, the skaters with under the minimum made up 50% of the top tenth and 88% of the bottom tenth of a stat in
   2025, against 42% of all skaters, and a skater with 5 minutes and no goals was ranked last on everything. A skater below
@@ -425,8 +427,8 @@ What the pipeline and the app do about the cases that could otherwise give a wro
   a goal is a power-play goal, and a penalty-shot goal counts for no one's plus/minus.
 - **Games that are not finished:** only games in the final state are downloaded; rerunning picks up the rest.
 - **A download that is interrupted:** a game is complete only when all its files are on disk, so rerunning resumes.
-- **A season in progress:** the pool asks for the same share of 600 minutes of 5v5 as of the games played (207.1 minutes
-  at the start of December 2026), so a skater with a few shifts is not ranked with the others. The minimum is worked out
+- **A season in progress:** the pool asks for the same share of 600 minutes of 5v5 as of the games played (214.3 minutes
+  after 30 games, early December 2026), so a skater with a few shifts is not ranked with the others. The minimum is worked out
   by the percentile build (`--min-minutes auto`), stored in the table, and rises with every weekly update; skaters under
   it are not listed in the similarity page, as in a finished season.
 - **A small sample:** a skater under the pool minimum is pulled toward the average of his position group before he is
@@ -440,7 +442,8 @@ What the pipeline and the app do about the cases that could otherwise give a wro
 - **A player who left the league:** every pool player of every season can be picked, so older players can be
   compared with newer ones.
 - **A season of 84 games** (2026-27, 1,344 games, 84 per team; `scripts/check_season_schedule.py`): the rates are per
-  60 minutes, not per game, so they are not affected.
+  60 minutes, not per game, so they are not affected. The pool's minimum needs the season's length, which is read from
+  the NHL's schedule of one team (`season_length.py`), not assumed.
 - **The season list in the app and the exported data disagreeing:** `tests/test_app_data_consistency.py` fails if
   `config/settings.py` and `app_data/` list different seasons, or a window does not end at the newest finished season.
 - **A game corrected after it was played** (a goal or assist given to another player): `ingest_season.py
@@ -448,7 +451,15 @@ What the pipeline and the app do about the cases that could otherwise give a wro
   file only when the new response is good. The weekly update uses it. A correction made later than a week after the
   game is not picked up.
 - **A game moved or played late in the schedule:** the schedule walk follows the NHL's own next-week dates and stops at
-  the first week with a playoff game, or on July 31, instead of April 30. It still starts on October 1.
+  the first week with a playoff game, or on July 31, instead of April 30.
+- **A season that opens before October 1:** 2026-27 opened on September 29, and the schedule walk used to start on October
+  1, so its first 8 games (2026020001 to 2026020008, 29 and 30 September) were never downloaded: 1,336 of the season's
+  1,344 games were listed, Toronto showed 82 games and 14 other teams 83, and every 2026-27 number was missing those
+  games. Found with `scripts/compare_schedule_walks.py`, which walks the schedule from September 15 and from October 1 and
+  prints the games only one walk finds. The walk now starts at the NHL's own first regular-season date (`standingsStart`
+  in its season list; September 15 if the NHL gives none), the 8 games were downloaded, and every table was rebuilt.
+  The weekly schedule files are named by the date each week starts and staging reads every file in the folder, so the
+  old October-aligned set of 2026 was moved aside instead of being left beside the new one.
 - **A bad week:** the weekly update stops at the first failed step, and when plus/minus agreement with the boxscore
   falls below 99%. `app_data/` is the last thing it writes, so the app never sees a half-built week.
 
@@ -461,5 +472,9 @@ What the pipeline and the app do about the cases that could otherwise give a wro
   pulled at all, so two skaters with almost the same minutes can differ by a point or two. A smoother weight was tested
   and was less accurate.
 - **A skater who changes position** is ranked in one group only; a window uses the position he played most.
+- **Running the ingest again for a finished season** (2023 to 2025) now starts the walk at the NHL's start date, which is
+  not the October 1 those seasons were first downloaded with, so it would write a second set of weekly schedule files
+  beside the first. Move the season's old `schedule` folder aside first. The season's length can be saved on its own with
+  `--season-length-only`, which does not walk the schedule.
 - **A change in the NHL's API or HTML report layout:** the checks in the weekly update would stop the run, but nothing
   tests that they do.

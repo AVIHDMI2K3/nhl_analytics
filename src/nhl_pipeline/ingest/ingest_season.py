@@ -51,6 +51,7 @@ from rawstore import (
     write_empty_marker,
     write_gz_atomic,
 )
+from season_length import save_season_length
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_RAW_ROOT = REPO_ROOT / "data" / "raw"
@@ -60,7 +61,8 @@ REGULAR_SEASON = 2  # the game-type digits of the game ID
 PLAYOFFS = 3
 REFRESHED_ENDPOINTS = ("play-by-play", "boxscore")  # what a correction changes; the shift chart is not asked again
 FINISHED_STATES = ("OFF", "FINAL")  # confirm against the dry-run output
-MAX_WEEKS = 60  # safety stop for the schedule walk
+MAX_WEEKS = 60  # safety stop for the schedule walk  # safety stop for the schedule walk
+STANDINGS_SEASON_URL = "https://api-web.nhle.com/v1/standings-season"
 
 VALIDATORS = {
     "play-by-play": lambda d: isinstance(d, dict) and bool(d.get("plays")),
@@ -203,12 +205,40 @@ def ingest_game(fetcher, raw_root, season, game_id, log_path, recheck_empty=Fals
     return complete
 
 
+def season_start(fetcher, season):
+    """First regular-season date, from the NHL's standings-season list (standingsStart).
+
+    Falls back to default_start(season) if the call fails or the season is not listed.
+    """
+    season_id = season * 10000 + season + 1  # 2026 -> 20262027
+    try:
+        response = fetcher.get(STANDINGS_SEASON_URL)
+        if response.status_code == 200:
+            for row in json.loads(response.content).get("seasons", []):
+                if row.get("id") == season_id and row.get("standingsStart"):
+                    return row["standingsStart"]
+    except (ValueError, OSError):
+        pass
+    return default_start(season)
+
+
+def default_start(season):
+    """Mid-September: before any season opener (2026-27 opened on Sep 29), so no regular-season game is missed.
+
+    Preseason games have game type 01 and are filtered out later.
+    """
+    return f"{season}-09-15"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Download the raw NHL files for one regular season.")
     parser.add_argument("--season", type=int, required=True, help="start year, e.g. 2023 for 2023-24")
-    parser.add_argument("--start", help="first schedule date; default Oct 1 of the season")
+    parser.add_argument("--start", help="first schedule date; default is the NHL start date, else Sep 15")
     parser.add_argument("--end", help="last schedule date; default Apr 30 of the next year")
     parser.add_argument("--limit", type=int, help="try at most this many games this run")
+    parser.add_argument(
+        "--season-length-only", action="store_true", help="save the season's length from the NHL and stop"
+    )
     parser.add_argument("--dry-run", action="store_true", help="list the games, download nothing")
     parser.add_argument(
         "--states",
@@ -236,10 +266,17 @@ def main():
     )
     args = parser.parse_args()
 
-    start = args.start or f"{args.season}-10-01"
     end = args.end or f"{args.season + 1}-07-31"  # the walk stops at the first playoff week, normally in April
     states = tuple(s.strip() for s in args.states.split(",") if s.strip())
     fetcher = Fetcher(min_interval=args.min_interval)
+    if args.season_length_only:
+        print(
+            f"Season {args.season} length file: {save_season_length(fetcher, args.raw_root, args.season, force=True)}"
+        )
+        return
+    if not args.dry_run:
+        print(f"Season {args.season} length file: {save_season_length(fetcher, args.raw_root, args.season)}")
+    start = args.start or season_start(fetcher, args.season)
 
     on_week = None
     if not args.dry_run:

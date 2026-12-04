@@ -36,9 +36,7 @@ BANDS = (
 POOL_MINUTES = 600
 # The season in progress has no such minimum, so a skater with less than the same share of the pool's minutes as the
 # share of the season played is marked as a small sample: his percentiles rest on too little play to trust. A season of
-# 28 games out of 84 is a third of it, so the line is a third of 600 minutes, 200, and it rises with every game.
-SEASON_GAMES = 84  # regular-season games per team from 2026-27
-EARLIER_SEASON_GAMES = 82
+# The line is read from the percentile table (its pool_minutes column), which rises with every game.
 SMALL_SAMPLE_NOTE = "small sample"
 MINUTES_COLUMN = "5v5 min"
 NOTE_COLUMN = "Note"
@@ -57,20 +55,6 @@ def mode_options(similarity):
     (say the last three seasons) needs only a rebuilt table."""
     modes = sorted(similarity["mode"].unique(), key=lambda mode: (mode != DEFAULT_MODE, mode))
     return {mode: mode_label(mode) for mode in modes}
-
-
-def season_games(season):
-    """Regular-season games per team: 84 from 2026-27, 82 before."""
-    return SEASON_GAMES if season >= 2026 else EARLIER_SEASON_GAMES
-
-
-def small_sample_minutes(season, teams):
-    """The minutes of 5v5 under which a skater of `season` is a small sample: the pool's minutes times the share of the
-    season played, taken from the most games any team has played (`teams` is that season's team table). A finished
-    season gives the pool's own minimum, which nobody in it is under."""
-    length = season_games(season)
-    played = min(int(teams["games_played"].max()), length)
-    return POOL_MINUTES * played / length
 
 
 def is_small_sample(minutes, below):

@@ -29,10 +29,8 @@ every_season = mode == "all_seasons"
 
 def small_below(each):
     """The minutes of 5v5 under which a skater of that season is not in the pool (it grows as the season is played):
-    the table's own minimum, or one worked out from the games played for a table that does not carry it."""
-    return compare_view.pool_line(
-        loaders.load_percentiles(each), similar_view.small_sample_minutes(each, loaders.load_teams(each))
-    )
+    the table's own minimum (its pool_minutes column)."""
+    return compare_view.pool_line(loaders.load_percentiles(each), similar_view.POOL_MINUTES)
 
 
 season = season_column.selectbox(

@@ -105,15 +105,17 @@ def one_row_per_player(rows):
     return chosen
 
 
-def season_games(season):
-    """Regular-season games per team: 84 from 2026-27 (season 2026), 82 before."""
+def season_games(season, length=None):
+    """Regular-season games per team: `length` if the NHL's number is known, else 84 from 2026-27, 82 before."""
+    if length:
+        return length
     return SEASON_GAMES if season >= 2026 else EARLIER_SEASON_GAMES
 
 
-def pool_line(season, games_played, pool_minutes=POOL_MINUTES):
+def pool_line(season, games_played, pool_minutes=POOL_MINUTES, length=None):
     """The pool's minimum 5v5 minutes: `pool_minutes` for a full season, the same share of it as of the season played
     for one in progress. `games_played` is the most games any team has played so far."""
-    length = season_games(season)
+    length = season_games(season, length)
     return round(pool_minutes * min(games_played, length) / length, 1)
 
 

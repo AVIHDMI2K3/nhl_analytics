@@ -43,13 +43,6 @@ def test_shrinking_pulls_a_small_sample_toward_the_average_and_leaves_a_large_on
     assert ds.shrink(values, minutes, 1.0, 0).tolist() == [3.0, 3.0]  # a prior of no minutes changes nothing
 
 
-def test_the_small_sample_line_grows_with_the_season_and_stops_at_the_pool_minimum():
-    assert ds.small_sample_line(2026, 28) == pytest.approx(200.0)
-    assert ds.small_sample_line(2026, 84) == pytest.approx(600.0)
-    assert ds.small_sample_line(2025, 82) == pytest.approx(600.0)
-    assert ds.small_sample_line(2026, 100) == pytest.approx(600.0)
-
-
 def lucky_small_sample():
     """40 forwards with a spread of one stat and enough minutes, and one with 20 minutes and the best value of all."""
     regular = np.linspace(0.5, 1.5, 40)

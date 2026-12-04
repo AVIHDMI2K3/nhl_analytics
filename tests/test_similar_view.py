@@ -277,19 +277,3 @@ def test_a_season_with_no_limit_listed_has_no_small_samples():
     table = sv.display_table(found, str, {(2026, 2): 5.0}, {2025: 200})
     assert "Note" not in table.columns
     assert "Note" not in sv.display_table(found, str, {(2026, 2): 5.0}).columns
-
-
-def test_the_small_sample_limit_grows_with_the_share_of_the_season_played():
-    def teams(games):
-        return pd.DataFrame({"games_played": [games - 1, games, games - 2]})
-
-    assert sv.small_sample_minutes(2026, teams(28)) == pytest.approx(200.0)
-    assert sv.small_sample_minutes(2026, teams(42)) == pytest.approx(300.0)
-    assert sv.small_sample_minutes(2026, teams(84)) == pytest.approx(600.0)  # a finished season: the pool's minimum
-    assert sv.small_sample_minutes(2025, teams(82)) == pytest.approx(600.0)
-    assert sv.small_sample_minutes(2025, teams(41)) == pytest.approx(300.0)
-    assert sv.small_sample_minutes(2026, teams(90)) == pytest.approx(600.0)  # never above the pool's minimum
-
-
-def test_a_season_has_84_games_from_2026_and_82_before():
-    assert [sv.season_games(season) for season in (2023, 2025, 2026, 2027)] == [82, 82, 84, 84]

@@ -36,17 +36,6 @@ DEFAULT_PLAYERS = ("Taylor Makar", "Auston Matthews", "Connor McDavid", "Quinn H
 TOP, BOTTOM = 90, 10  # the percentiles that count as the top and the bottom tenth
 
 
-def season_games(season):
-    """Regular-season games per team: 84 from 2026-27, 82 before."""
-    return 84 if season >= 2026 else 82
-
-
-def small_sample_line(season, max_games_played):
-    """The 5v5 minutes under which a skater is a small sample (the line the Player Similarity Score page uses)."""
-    length = season_games(season)
-    return POOL_MINUTES * min(max_games_played, length) / length
-
-
 def rank(values, pool_values, higher_is_better=True):
     """Percentiles (0-100, ties share their place, like percentiles.percentile_rank) of each of `values` in the pool.
 
@@ -250,8 +239,7 @@ def main():
     percentiles = pd.read_parquet(folder / "player_season_percentiles.parquet", partitioning=None)
     line = args.line
     if line is None:
-        teams = pd.read_parquet(folder / "team_season_app.parquet", partitioning=None)
-        line = small_sample_line(args.season, int(teams["games_played"].max()))
+        line = float(percentiles["pool_minutes"].iloc[0])  # the season pool minimum, set by the build
     values, minutes, groups, names, higher = long_to_wide(percentiles)
     report(
         values,

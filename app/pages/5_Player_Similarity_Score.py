@@ -121,16 +121,13 @@ table = similar_view.display_table(
     similar_view.minutes_lookup(played),
     limits,
 )
-if size is None:
-    event = st.dataframe(
-        similar_view.styled(table),
-        height=ROW_HEIGHT * (len(table) + 1) + 2,
-        on_select="rerun",
-        selection_mode="single-row",
-        key="matches",
-    )
-else:
-    st.dataframe(similar_view.styled(table), height=ROW_HEIGHT * (len(table) + 1) + 2)
+event = st.dataframe(
+    similar_view.styled(table),
+    height=ROW_HEIGHT * (len(table) + 1) + 2,
+    on_select="rerun",
+    selection_mode="single-row",
+    key="matches",
+)
 if similar_view.NOTE_COLUMN in table.columns:
     about = min((limit for limit in limits.values() if limit < similar_view.POOL_MINUTES), default=0)
     st.caption(
@@ -144,16 +141,21 @@ st.caption(
     "category: smaller means more alike. **TOT** is a player who changed teams that season."
 )
 
-if size is None:  # comparing over a window of seasons is not built yet
-    match = similar_view.chosen_match(found, event.selection.rows)
-    if match is None:
-        st.caption("Click a row to compare that player with " + found["name"].iloc[0] + ".")
-    elif st.button(f"Compare {found['name'].iloc[0]} with {match['name']}", type="primary", key="compare"):
-        # The Player Comparison page reads these keys for its two pickers, so it opens with both players chosen.
-        st.session_state.update(
-            {"season_a": season, "player_a": player, "season_b": match["season"], "player_b": match["player_id"]}
-        )
-        st.switch_page("pages/4_Player_Comparison.py")
+match = similar_view.chosen_match(found, event.selection.rows)
+if match is None:
+    st.caption("Click a row to compare that player with " + found["name"].iloc[0] + ".")
+elif st.button(f"Compare {found['name'].iloc[0]} with {match['name']}", type="primary", key="compare"):
+    # The Player Comparison page reads these keys for its two pickers, so it opens with both players chosen. Over a
+    # window both sides are the window ("window_3"), not a season.
+    st.session_state.update(
+        {
+            "season_a": similar_view.compare_period(size, season),
+            "player_a": player,
+            "season_b": similar_view.compare_period(size, match["season"]),
+            "player_b": match["player_id"],
+        }
+    )
+    st.switch_page("pages/4_Player_Comparison.py")
 with st.expander("What the five categories are"):
     for label, note in similar_view.CATEGORY_NOTES.items():
         st.markdown(f"- **{label}**: {note}")

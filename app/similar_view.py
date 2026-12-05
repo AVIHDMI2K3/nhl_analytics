@@ -35,8 +35,8 @@ BANDS = (
 # Skaters of a finished season need at least this many minutes of 5v5 ice time to have similarity entries (the pool).
 POOL_MINUTES = 600
 # The season in progress has no such minimum, so a skater with less than the same share of the pool's minutes as the
-# share of the season played is marked as a small sample: his percentiles rest on too little play to trust. A season of
-# The line is read from the percentile table (its pool_minutes column), which rises with every game.
+# share of the season played is marked as a small sample: his percentiles rest on too little play to trust. The line is
+# read from the percentile table (its pool_minutes column), which rises with every game.
 SMALL_SAMPLE_NOTE = "small sample"
 MINUTES_COLUMN = "5v5 min"
 NOTE_COLUMN = "Note"
@@ -178,6 +178,12 @@ def styled(table):
     if MINUTES_COLUMN in table.columns:
         formats[MINUTES_COLUMN] = "{:.0f}"
     return table.style.map(similarity_style, subset=["Similarity"]).format(formats, na_rep="-")
+
+
+def compare_period(size, season):
+    """What the Player Comparison page's season picker holds for one side: a window ('window_3') when the matches are
+    over a window of `size` seasons, else the season itself."""
+    return season if size is None else f"window_{size}"
 
 
 def chosen_match(found, rows):

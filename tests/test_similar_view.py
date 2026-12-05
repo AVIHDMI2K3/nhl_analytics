@@ -277,3 +277,15 @@ def test_a_season_with_no_limit_listed_has_no_small_samples():
     table = sv.display_table(found, str, {(2026, 2): 5.0}, {2025: 200})
     assert "Note" not in table.columns
     assert "Note" not in sv.display_table(found, str, {(2026, 2): 5.0}).columns
+
+
+def test_compare_period_is_the_season_or_the_window():
+    assert sv.compare_period(None, 2025) == 2025
+    assert sv.compare_period(3, 2025) == "window_3"
+
+
+def test_a_clicked_window_match_has_its_player_and_the_window_is_named_by_the_size():
+    window = pd.DataFrame([entry_row(2025, 1, "window_3", 1, 2, 90.0), entry_row(2025, 1, "window_3", 2, 3, 80.0)])
+    found = sv.matches(window, 2025, 1, "window_3")
+    assert sv.chosen_match(found, [1])["player_id"] == 3
+    assert sv.compare_period(3, sv.chosen_match(found, [1])["season"]) == "window_3"

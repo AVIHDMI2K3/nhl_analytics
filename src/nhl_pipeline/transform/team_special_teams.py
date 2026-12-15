@@ -11,9 +11,10 @@ Season rows add these up and give power-play % (100 x goals / opportunities) and
 (100 x (1 - goals against / times shorthanded)).
 
 Penalty-shot goals are not in shot_attempts. The NHL counts one scored by a shorthanded team as a shorthanded
-goal (all three disagreements left in 2024 and 2025 were this), and does not count one as a power-play goal
-(power-play goals match with them left out), so only the shorthanded ones are added, found from the events
-(situationCode 1010 or 0101) with the team's strength taken from the stint.
+goal (all three disagreements left in 2024 and 2025 were this) and one scored by a team on the power play as
+a power-play goal (the one case so far: Marchand, BOS, game 2022020179, whose boxscore row has
+power_play_goals 1). One scored at even strength is neither. So the shorthanded and power-play ones are
+added, found from the events (situationCode 1010 or 0101) with the team's strength taken from the stint.
 
 Empty-net goals are included (a goal into an empty net on the power play is a power-play goal, as in
 the NHL's reports), unlike the goalies' power-play goals against in the boxscore.
@@ -163,19 +164,30 @@ def stint_strength(stints, second, is_home):
     return None
 
 
-def shorthanded_penalty_shot_goals(shots, stints_by_game):
-    """{(game_id, team_id): number} of the penalty-shot goals scored by a team that was shorthanded."""
+def penalty_shot_goals_in(shots, stints_by_game, strength):
+    """{(game_id, team_id): number} of the penalty-shot goals scored by a team whose strength in the stint
+    was `strength` ('pp', 'sh' or 'ev')."""
     counts = Counter()
     for shot in shots:
-        if stint_strength(stints_by_game.get(shot["game_id"], ()), shot["game_seconds"], shot["is_home"]) == "sh":
+        if stint_strength(stints_by_game.get(shot["game_id"], ()), shot["game_seconds"], shot["is_home"]) == strength:
             counts[(shot["game_id"], shot["team_id"])] += 1
     return counts
 
 
-def shorthanded_penalty_shot_attempts(shots, stints_by_game):
-    """shot_attempts-like goal rows (with strength 'sh' set) for the penalty-shot goals scored by a shorthanded
-    team, to be counted with the other goals of the skater special-teams table (see
-    special_teams.individual_counts_from_code, which uses a row's `strength` when it has one)."""
+def shorthanded_penalty_shot_goals(shots, stints_by_game):
+    """{(game_id, team_id): number} of the penalty-shot goals scored by a team that was shorthanded."""
+    return penalty_shot_goals_in(shots, stints_by_game, "sh")
+
+
+def power_play_penalty_shot_goals(shots, stints_by_game):
+    """{(game_id, team_id): number} of the penalty-shot goals scored by a team that was on the power play."""
+    return penalty_shot_goals_in(shots, stints_by_game, "pp")
+
+
+def penalty_shot_attempts(shots, stints_by_game, strength):
+    """shot_attempts-like goal rows (with `strength` set) for the penalty-shot goals scored by a team whose
+    strength in the stint was `strength`, to be counted with the other goals of the skater special-teams
+    table (see special_teams.individual_counts_from_code, which uses a row's `strength` when it has one)."""
     return [
         {
             "attempt_type": "goal",
@@ -183,22 +195,35 @@ def shorthanded_penalty_shot_attempts(shots, stints_by_game):
             "event_id": s["event_id"],
             "shooter_id": s["shooter_id"],
             "team_id": s["team_id"],
-            "strength": "sh",
+            "strength": strength,
         }
         for s in shots
-        if stint_strength(stints_by_game.get(s["game_id"], ()), s["game_seconds"], s["is_home"]) == "sh"
+        if stint_strength(stints_by_game.get(s["game_id"], ()), s["game_seconds"], s["is_home"]) == strength
     ]
 
 
-def build_team_game_rows(games, penalties, attempts, shorthanded_shots=None):
+def shorthanded_penalty_shot_attempts(shots, stints_by_game):
+    """Goal rows with strength 'sh' for the penalty-shot goals scored by a shorthanded team."""
+    return penalty_shot_attempts(shots, stints_by_game, "sh")
+
+
+def power_play_penalty_shot_attempts(shots, stints_by_game):
+    """Goal rows with strength 'pp' for the penalty-shot goals scored by a team on the power play."""
+    return penalty_shot_attempts(shots, stints_by_game, "pp")
+
+
+def build_team_game_rows(games, penalties, attempts, shorthanded_shots=None, power_play_shots=None):
     """One row per team and game (every game, every team): the GAME_COLUMNS plus game_id, team_id and
-    opponent_team_id. `shorthanded_shots` is the result of shorthanded_penalty_shot_goals. `games`
+    opponent_team_id. `shorthanded_shots` and `power_play_shots` are the results of
+    shorthanded_penalty_shot_goals and power_play_penalty_shot_goals. `games`
     {game_id: row with home_team_id and away_team_id}, `penalties` from
     prepare_penalties, `attempts` shot_attempts rows."""
     opportunities, shorthanded = penalty_opportunities(penalties)
     goals = goals_by_strength(attempts)
     for key, number in (shorthanded_shots or {}).items():
         goals[key]["sh"] += number
+    for key, number in (power_play_shots or {}).items():
+        goals[key]["pp"] += number
     rows = []
     for game_id in sorted(games):
         home, away = games[game_id]["home_team_id"], games[game_id]["away_team_id"]

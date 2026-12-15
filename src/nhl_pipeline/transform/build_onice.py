@@ -25,7 +25,13 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
-from onice import build_event_on_ice, clean_shifts, game_plus_minus, shifts_of_game_teams
+from onice import (
+    build_event_on_ice,
+    clean_shifts,
+    game_plus_minus,
+    shifts_of_game_teams,
+    without_shootout_shifts,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 STAGING_ROOT = REPO_ROOT / "data" / "staging"
@@ -170,15 +176,23 @@ def main():
     staging = args.staging_root / f"season={args.season}"
     game_columns = read_columns(
         staging / "games.parquet",
-        ["game_id", "home_team_id", "away_team_id", "shift_status"],
+        ["game_id", "home_team_id", "away_team_id", "shift_status", "last_period_number", "last_period_type"],
     )
     games = {
-        game_id: {"game_id": game_id, "home_team_id": home, "away_team_id": away}
-        for game_id, home, away, status in zip(
+        game_id: {
+            "game_id": game_id,
+            "home_team_id": home,
+            "away_team_id": away,
+            "last_period_number": last_number,
+            "last_period_type": last_type,
+        }
+        for game_id, home, away, status, last_number, last_type in zip(
             game_columns["game_id"],
             game_columns["home_team_id"],
             game_columns["away_team_id"],
             game_columns["shift_status"],
+            game_columns["last_period_number"],
+            game_columns["last_period_type"],
         )
         if status == "ok"
     }
@@ -249,6 +263,9 @@ def main():
             all_shift_rows = rows_at(shifts, shift_positions.get(game_id, []))
             shift_rows = shifts_of_game_teams(all_shift_rows, game)
             totals["shift_rows_other_teams"] += len(all_shift_rows) - len(shift_rows)
+            before_shootout = len(shift_rows)
+            shift_rows = without_shootout_shifts(shift_rows, game)
+            totals["shift_rows_shootout"] += before_shootout - len(shift_rows)
             clean = clean_shifts(shift_rows, goalie_ids[game_id])
             totals["shift_rows"] += len(shift_rows)
             totals["shift_rows_dropped"] += len(shift_rows) - len(clean)
@@ -296,6 +313,7 @@ def main():
     print(f"\nTables written to {out}")
     print(f"Shift rows dropped as duplicates or overlaps: {totals['shift_rows_dropped']} of {totals['shift_rows']}")
     print(f"Shift rows removed because the team is not in the game: {totals['shift_rows_other_teams']}")
+    print(f"Shift rows removed because they are in a shootout period: {totals['shift_rows_shootout']}")
     print(f"Events: {totals['events']}  (no situationCode: {totals['no_code']})")
     print(f"On-ice counts agree with situationCode: {agreement:.2f}% of {compared} events")
     print(
@@ -326,6 +344,7 @@ def main():
         "shift_rows": totals["shift_rows"],
         "shift_rows_dropped": totals["shift_rows_dropped"],
         "shift_rows_other_teams": totals["shift_rows_other_teams"],
+        "shift_rows_shootout": totals["shift_rows_shootout"],
         "events": totals["events"],
         "events_without_code": totals["no_code"],
         "agreement_pct": round(agreement, 3),

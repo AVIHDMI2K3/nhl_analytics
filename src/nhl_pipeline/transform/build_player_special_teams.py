@@ -27,7 +27,11 @@ from special_teams import (
     build_special_teams_display,
     goal_assists,
 )
-from team_special_teams import penalty_shot_goals, shorthanded_penalty_shot_attempts
+from team_special_teams import (
+    penalty_shot_goals,
+    power_play_penalty_shot_attempts,
+    shorthanded_penalty_shot_attempts,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 STAGING_ROOT = REPO_ROOT / "data" / "staging"
@@ -98,7 +102,8 @@ def main():
     attempts = pq.read_table(metrics / "shot_attempts.parquet", columns=ATTEMPT_COLUMNS).to_pylist()
     events = pq.read_table(staging / "events.parquet", columns=EVENT_COLUMNS).to_pylist()
     assists = goal_assists(events)
-    # Penalty-shot goals are not in shot_attempts; the NHL counts those scored shorthanded as shorthanded goals.
+    # Penalty-shot goals are not in shot_attempts; the NHL counts those scored shorthanded or on the power play
+    # as shorthanded or power-play goals.
     games = {
         g["game_id"]: g
         for g in pq.read_table(
@@ -108,7 +113,9 @@ def main():
     stints_by_game = {}
     for stint in pq.read_table(metrics / "stints.parquet", columns=STINT_COLUMNS).to_pylist():
         stints_by_game.setdefault(stint["game_id"], []).append(stint)
-    attempts += shorthanded_penalty_shot_attempts(penalty_shot_goals(events, games), stints_by_game)
+    shots = penalty_shot_goals(events, games)
+    attempts += shorthanded_penalty_shot_attempts(shots, stints_by_game)
+    attempts += power_play_penalty_shot_attempts(shots, stints_by_game)
 
     totals, games_included = build_special_teams_counts(player_rows, team_rows, attempts, assists)
     rows = build_special_teams_display(totals, games_included, season_rows, full_names(staging), team_abbrevs(staging))

@@ -107,6 +107,21 @@ def test_shifts_of_other_teams_are_removed():
     assert [r["player_id"] for r in onice.shifts_of_game_teams(rows, game)] == [10, 40]
 
 
+def test_shootout_period_shifts_are_removed():
+    game = {"home_team_id": 1, "away_team_id": 2, "last_period_number": 5, "last_period_type": "SO"}
+    rows = [shift(10, 1, 3600, 3900, period=4), shift(11, 1, 4199, 5100, period=5), shift(40, 2, 4199, 5100, period=5)]
+    assert [r["player_id"] for r in onice.without_shootout_shifts(rows, game)] == [10]
+
+
+def test_shifts_are_kept_when_the_game_did_not_end_in_a_shootout():
+    rows = [shift(10, 1, 3600, 3900, period=4), shift(11, 1, 3900, 4200, period=5)]
+    overtime_game = {"last_period_number": 5, "last_period_type": "OT"}  # a playoff game in its second overtime
+    assert onice.without_shootout_shifts(rows, overtime_game) == rows
+    assert onice.without_shootout_shifts(rows, {"last_period_number": 5, "last_period_type": None}) == rows
+    assert onice.without_shootout_shifts(rows, {"home_team_id": 1, "away_team_id": 2}) == rows
+    assert onice.without_shootout_shifts(rows, {"last_period_number": None, "last_period_type": "SO"}) == rows
+
+
 def test_clean_shifts_sorts_rows_without_a_shift_number_last():
     rows = [shift(11, 1, 0, 100), shift(11, 1, 50, 80, number=1)]
     cleaned = onice.clean_shifts(rows, set())

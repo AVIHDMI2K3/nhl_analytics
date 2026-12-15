@@ -232,6 +232,44 @@ def test_shorthanded_penalty_shot_attempts_carry_the_shooter_and_the_strength():
     assert counts[(99, 1, "sh")]["goals"] == 1 and counts[(99, 1, "sh")]["points"] == 1
 
 
+def test_power_play_penalty_shot_goals_count_as_power_play_goals_and_even_strength_ones_as_neither():
+    stints = {
+        1: [
+            {"start_game_seconds": 0, "end_game_seconds": 300, "home_strength": "sh", "away_strength": "pp"},
+            {"start_game_seconds": 300, "end_game_seconds": 600, "home_strength": "pp", "away_strength": "sh"},
+            {"start_game_seconds": 600, "end_game_seconds": 900, "home_strength": "ev", "away_strength": "ev"},
+        ]
+    }
+    shots = [
+        {"game_id": 1, "game_seconds": 100, "team_id": 1, "is_home": True},  # home shorthanded
+        {"game_id": 1, "game_seconds": 400, "team_id": 1, "is_home": True},  # home on the power play
+        {"game_id": 1, "game_seconds": 700, "team_id": 2, "is_home": False},  # even strength
+    ]
+    pp = t.power_play_penalty_shot_goals(shots, stints)
+    assert pp == {(1, 1): 1}
+    sh = t.shorthanded_penalty_shot_goals(shots, stints)
+    rows = {(r["game_id"], r["team_id"]): r for r in t.build_team_game_rows(GAMES, [], [], sh, pp)}
+    assert (rows[(1, 1)]["pp_goals"], rows[(1, 2)]["pk_goals_against"]) == (1, 1)
+    assert (rows[(1, 1)]["sh_goals_for"], rows[(1, 2)]["sh_goals_against"]) == (1, 1)
+    assert (rows[(1, 2)]["pp_goals"], rows[(1, 2)]["sh_goals_for"], rows[(1, 1)]["pk_goals_against"]) == (0, 0, 0)
+
+
+def test_power_play_penalty_shot_attempts_carry_the_shooter_and_the_strength():
+    import special_teams as sp
+
+    stints = {1: [{"start_game_seconds": 0, "end_game_seconds": 300, "home_strength": "pp", "away_strength": "sh"}]}
+    events = [
+        {**event("1010", team=1, second=100), "event_id": 7, "scoring_player_id": 99},
+        {**event("1010", team=1, second=400), "event_id": 8, "scoring_player_id": 98},
+    ]
+    shots = t.penalty_shot_goals(events, GAMES)
+    attempts = t.power_play_penalty_shot_attempts(shots, stints)
+    assert [(a["shooter_id"], a["event_id"], a["strength"]) for a in attempts] == [(99, 7, "pp")]
+    assert t.shorthanded_penalty_shot_attempts(shots, stints) == []
+    counts = sp.individual_counts_from_code(attempts, {})
+    assert counts[(99, 1, "pp")]["goals"] == 1 and counts[(99, 1, "pp")]["points"] == 1
+
+
 def test_parquet_round_trip(tmp_path):
     import build_team_special_teams as b
     import pyarrow.parquet as pq

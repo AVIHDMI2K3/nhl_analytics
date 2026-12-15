@@ -122,6 +122,41 @@ def toi_differences(rows, toi_by_player, tolerance=2):
     return differing
 
 
+def games_with_short_players(api_totals, box_rows, tolerance=2):
+    """{game_id: [player_id, ...]} for the players whose shifts in the API add up to more than `tolerance` seconds under
+    the boxscore's time on ice: a shift the API left out. `api_totals` is {(game_id, player_id): seconds in the API's
+    shifts}; `box_rows` are boxscore player rows with game_id, player_id and toi_seconds. A player with no shifts at all
+    but time on ice counts; a player over the boxscore (duplicate shifts, which the on-ice step drops) or with no time
+    on ice in the boxscore does not."""
+    found = {}
+    for row in box_rows:
+        official = row["toi_seconds"]
+        if official and official - api_totals.get((row["game_id"], row["player_id"]), 0) > tolerance:
+            found.setdefault(row["game_id"], []).append(row["player_id"])
+    return found
+
+
+def repairs(html_rows, short_ids, toi_by_player, tolerance=2):
+    """({player_id: his shift rows from the report}, [(player_id, seconds in the report, seconds in the boxscore)]).
+
+    A short player is repaired only when his report shifts add up to the boxscore's time on ice within `tolerance`
+    seconds, so the report is the one that agrees with the boxscore. Any other short player is returned as not
+    fixable."""
+    by_player = {}
+    for row in html_rows:
+        by_player.setdefault(row["player_id"], []).append(row)
+    fixed, unfixable = {}, []
+    for player_id in short_ids:
+        rows = by_player.get(player_id, [])
+        seconds = sum(row["end_game_seconds"] - row["start_game_seconds"] for row in rows)
+        official = toi_by_player[player_id]
+        if rows and abs(seconds - official) <= tolerance:
+            fixed[player_id] = rows
+        else:
+            unfixable.append((player_id, seconds, official))
+    return fixed, unfixable
+
+
 def to_staging_row(row, team_abbrev, season):
     """A shift row of shift_rows as a row of the staging shifts table (columns of shifts.parquet).
 

@@ -66,3 +66,25 @@ def test_a_shift_row_becomes_a_staging_row():
     )
     assert (row["start_seconds_in_period"], row["end_seconds_in_period"], row["duration_seconds"]) == (609, 654, 45)
     assert (row["start_game_seconds"], row["end_game_seconds"], row["season"]) == (3009, 3054, 2024)
+
+
+def short_box(*players):
+    return [{"game_id": 7, "player_id": pid, "toi_seconds": toi} for pid, toi in players]
+
+
+def test_players_short_of_the_boxscore_are_found_by_game():
+    api = {(7, 1): 100, (7, 2): 90, (7, 3): 150, (7, 4): 60}
+    box = short_box((1, 100), (2, 100), (3, 100), (4, 62), (5, 80), (6, None), (8, 0))
+    # 2 is 10 s short, 5 has no shifts at all; 4 is 2 s short (within tolerance), 3 is over, 6 and 8 have no time
+    assert s.games_with_short_players(api, box) == {7: [2, 5]}
+    assert s.games_with_short_players(api, []) == {}
+
+
+def test_a_short_player_is_fixed_only_when_the_report_matches_the_boxscore():
+    rows, _ = s.shift_rows(7, 2, s.parse_report(HTML), {3: 100, 91: 200})
+    # report seconds: player 100 has 100, player 200 has 60
+    fixed, unfixable = s.repairs(rows, [100, 200], {100: 100, 200: 90})
+    assert list(fixed) == [100] and len(fixed[100]) == 3
+    assert unfixable == [(200, 60, 90)]
+    assert s.repairs(rows, [100], {100: 102}) == ({100: rows[:3]}, [])  # within 2 seconds
+    assert s.repairs(rows, [300], {300: 40}) == ({}, [(300, 0, 40)])  # the report has nothing for him

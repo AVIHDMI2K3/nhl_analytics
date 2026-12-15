@@ -4,7 +4,8 @@ Run from the repo root with the `nhl` conda environment active, after build_onic
 
     python src/nhl_pipeline/transform/build_shot_attempts.py --season 2025
 
-Reads  data/staging/season=2025/{games,events,boxscore_players}.parquet
+Reads  data/staging/season=2025/{games,events,boxscore_players}.parquet   (the boxscore also gives the team of a
+                                                                              blocker who is in neither on-ice list)
        data/intermediate/season=2025/event_on_ice.parquet
 Writes data/metrics/season=2025/shot_attempts.parquet
        data/logs/shot_attempts_report_2025.json
@@ -173,10 +174,12 @@ def main():
     events = read_columns(staging / "events.parquet", EVENT_COLUMNS)
     on_ice = read_columns(args.intermediate_root / f"season={args.season}" / "event_on_ice.parquet", ON_ICE_COLUMNS)
     box_columns = read_columns(
-        staging / "boxscore_players.parquet", ["game_id", "player_id", "player_group", "goals", "sog"]
+        staging / "boxscore_players.parquet", ["game_id", "player_id", "player_group", "goals", "sog", "team_id"]
     )
     box = {"goals": {}, "sog": {}}
-    for game_id, player_id, group, goals, sog in zip(*box_columns.values()):
+    team_by_game_player = defaultdict(dict)
+    for game_id, player_id, group, goals, sog, team_id in zip(*box_columns.values()):
+        team_by_game_player[game_id][player_id] = team_id
         if group == "goalies":
             continue
         if goals is not None:
@@ -191,7 +194,7 @@ def main():
     for game_id in sorted(games):
         game_events = rows_at(events, event_positions.get(game_id, []))
         by_event = {r["event_id"]: r for r in rows_at(on_ice, on_ice_positions.get(game_id, []))}
-        for row in build_game_shot_attempts(games[game_id], game_events, by_event):
+        for row in build_game_shot_attempts(games[game_id], game_events, by_event, team_by_game_player.get(game_id)):
             row["season"] = args.season
             all_rows.append(row)
 
@@ -225,7 +228,7 @@ def main():
         print(f"Shooter is on the ice for the owner team: {100 * shooter_on_ice[True] / checked:.2f}% of {checked}")
     print(
         f"Blocked shots, blocker on the opposing team: {opponent}, on the shooter's team: "
-        f"{teammate}, not on the ice at all: {unknown}"
+        f"{teammate}, team not known: {unknown}"
     )
     report = compare_with_boxscore(all_rows, box)
     for name, (compared, exact, worst) in report.items():

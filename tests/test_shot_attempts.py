@@ -53,8 +53,8 @@ def on_ice_row(event_id, matches=True):
     }
 
 
-def build(events, on_ice=None):
-    return shot_attempts.build_game_shot_attempts(GAME, events, on_ice or {})
+def build(events, on_ice=None, teams=None):
+    return shot_attempts.build_game_shot_attempts(GAME, events, on_ice or {}, teams)
 
 
 def test_only_attempt_events_are_kept_and_shooter_comes_from_the_right_field():
@@ -152,6 +152,24 @@ def test_blocker_on_the_shooters_team_is_marked():
     ]
     rows = build(events, {e["event_id"]: on_ice_row(e["event_id"]) for e in events})
     assert [r["blocker_is_teammate"] for r in rows] == [False, True, None, None]
+
+
+def test_blocker_in_neither_on_ice_list_is_placed_by_his_boxscore_team():
+    events = [
+        event(1, "blocked-shot", 1, shooting_player_id=11, blocking_player_id=26),  # away player, off our lists
+        event(2, "blocked-shot", 1, shooting_player_id=11, blocking_player_id=16),  # home player, off our lists
+        event(3, "blocked-shot", 2, shooting_player_id=21, blocking_player_id=16),  # now the other way round
+        event(4, "blocked-shot", 1, shooting_player_id=11, blocking_player_id=99),  # team not known
+    ]
+    on_ice = {e["event_id"]: on_ice_row(e["event_id"]) for e in events}
+    rows = build(events, on_ice, {26: 2, 16: 1})
+    assert [r["blocker_is_teammate"] for r in rows] == [False, True, False, None]
+
+
+def test_on_ice_lists_come_before_the_boxscore_team_for_a_blocker():
+    events = [event(1, "blocked-shot", 1, shooting_player_id=11, blocking_player_id=21)]
+    rows = build(events, {1: on_ice_row(1)}, {21: 1})  # the lists say away; they win
+    assert rows[0]["blocker_is_teammate"] is False
 
 
 def test_parquet_round_trip(tmp_path):

@@ -13,6 +13,10 @@ Conventions:
   - x and y are turned so the shooting team always attacks toward positive x.
   - skaters_for, skaters_against, goalie_for and goalie_against come from the
     NHL's situationCode and are from the shooting team's point of view.
+  - blocker_is_teammate is True when the blocker plays for the shooting team and False when he plays for
+    the other team. Normally that comes from our on-ice lists; a blocker who is in neither list (his
+    shift ends at that second, which our boundary rule counts as off the ice) is placed by his team in
+    the game's boxscore, when it is given. It stays None if his team is not known.
   - skater_ids_for / skater_ids_against come from our shift-based on-ice data
     (Phase 3). They are null for games without shift data, which still keep
     their attempt rows.
@@ -54,13 +58,14 @@ def normalize_coordinates(event, is_home):
     return (x, y) if attacks_right else (-x, -y)
 
 
-def build_game_shot_attempts(game, events, on_ice_by_event):
+def build_game_shot_attempts(game, events, on_ice_by_event, team_by_player=None):
     """Shot-attempt rows for one game.
 
     `events` are staging event rows (dicts) of the game; only goals and the three
     other attempt types are used, in the NHL's order. `on_ice_by_event` maps
     event_id to the Phase 3 event_on_ice row, or is empty when the game has no
-    shift data. Goals also update the running score, including penalty-shot goals.
+    shift data. `team_by_player` ({player_id: team_id} for the game, from the boxscore) places a blocker
+    who is in neither on-ice list. Goals also update the running score, including penalty-shot goals.
     """
     wanted = [e for e in events if e["event_type"] in ATTEMPT_TYPES and e["period_type"] != "SO"]
     wanted.sort(key=lambda e: (e["sort_order"] is None, e["sort_order"] or 0, e["event_id"]))
@@ -105,6 +110,12 @@ def build_game_shot_attempts(game, events, on_ice_by_event):
                     blocker_is_teammate = True
                 elif blocker in ids_against:
                     blocker_is_teammate = False
+                else:
+                    blocker_team = (team_by_player or {}).get(blocker)
+                    if blocker_team == owner:
+                        blocker_is_teammate = True
+                    elif blocker_team == opponent:
+                        blocker_is_teammate = False
 
         x, y = normalize_coordinates(event, is_home)
         rows.append(

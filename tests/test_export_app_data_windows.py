@@ -36,7 +36,7 @@ def test_each_window_adds_its_two_tables_in_its_own_folder(tmp_path):
 
 
 def test_the_windows_are_exported_by_default():
-    assert export_app_data.DEFAULT_WINDOWS == (3,)
+    assert export_app_data.DEFAULT_WINDOWS == (3, 5)
 
 
 def test_export_copies_the_window_tables(tmp_path):

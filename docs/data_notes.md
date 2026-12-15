@@ -3,7 +3,10 @@
 A record of where our numbers can differ from the NHL's, and why. Numbers are from the
 2023-24, 2024-25 and 2025-26 seasons as built so far (named 2023, 2024, 2025 in the code) and
 should be refreshed when the data is rebuilt. Anything marked "cause not found" has been looked
-at and not explained.
+at and not explained. 2022-23 and 2021-22 (named 2022 and 2021 in the code) were added later; the numbers in the other
+sections do not include them, and where they differ they have their own sections, "The 2022-23 season" and
+"The 2021-22 season". Blocks, the last second of a game and shift rows in a shootout period were changed in
+December 2026 and apply to all seasons; the sections below say where.
 
 ## Where the data comes from
 
@@ -78,6 +81,12 @@ had the shifts of SJS-VGK, 667 rows. Shifts by a team that is not in the game ar
   the ice, with one fewer for a team whose goalie is off the ice, and short blips of 2 seconds or
   less are smoothed.
 - **Strength at events.** Power-play goals match the boxscore for 99.96-99.98% of player-games.
+- **Shift rows in a shootout period are not real.** A shootout has no shifts, but the shift chart sometimes holds a few
+  rows in period 5 of a game that ended in one: 3 rows in game 2021020972 (each 4199 to 5100 seconds, which made a stint
+  of 901 seconds with one skater against none), 2 rows in 2 games of 2024 and 1 row in 2025; none in 2022, 2023 or 2026.
+  The on-ice step drops them (`without_shootout_shifts` in `onice.py`), only for a game whose last period was a shootout,
+  so a playoff game's later overtimes would be kept. Found 2026-12-09; 2021, 2024 and 2025 were rebuilt. The HTML
+  report parser already ignores shootout periods.
 
 ## Plus/minus
 
@@ -90,11 +99,21 @@ and 10 player-games in the three seasons (counted before the goalie fill, not re
 
 - **Teammate blocks.** In 7.5% to 8.9% of blocked shots (3,363 in 2023, 3,716 in 2024, 3,617 in
   2025) the NHL lists a blocker on the shooter's own team. We count the attempt for the shooter's
-  team and give nobody a block. Our blocks are then 11 to 34 below the boxscore per season, so the
-  boxscore does not credit these either. Whether the attempt belongs to the shooter's team is to
+  team and give nobody a block, and the boxscore does not credit these either. Whether the attempt belongs to the shooter's team is to
   be checked against Natural Stat Trick in Phase 5. Checked: our Corsi totals match NST's within 0.01%, so NST counts these attempts for the shooter's team as we do.
-- **Blocked shots** are 11-34 below the boxscore per season (99.93-99.98% of player-games
-  exact), always by one. Cause not found.
+- **Blocked shots** match the boxscore for 100.00% of player-games in 2021 to 2025 since the blocker fix of December
+  2026. Before it they were 11-34 below the boxscore per season (99.93-99.98%; 2022 was 98.05%, 948 short), always
+  because the blocker was in neither team's on-ice list (his shift ends at the second of the block), and a blocker in
+  neither list was not credited. Now `blocker_is_teammate` is decided first by the on-ice lists and, for a blocker in
+  neither, by his boxscore team: on the opposing team the block is credited, on the shooter's team it is not.
+  Blockers whose team is not known (no boxscore row for the game) stay uncredited: 0 in 2021 to 2023, 12 in 2024, 13 in
+  2025, 3 so far in 2026; not looked at. 2026 has no NHL report to check against.
+- **The last second of a game.** The last stint of each game ends at 3600 (regulation) or at the last second of
+  overtime, and an attempt stamped on that second used to fall in no stint (13 attempts in 2022, 14 in 2021, none in
+  2023 to 2026). `StintIndex.at` now accepts the end second of the last stint of a period or game, so they are
+  counted (0 attempts and 0 events outside every stint in every season). The on-ice lists stored inside `shot_attempts`
+  stay empty for those few attempts (13 in 2022, 14 in 2021), so stint against on-ice skaters at each attempt is 99.99%
+  in those two seasons; the base tables are not affected.
 - **A goalie as shooter** (12 in 2023, 18 in 2024, 35 in 2025). The attempt counts for the team
   and the skaters on the ice, and the goalie gets no row in the skater table. Probably a goalie
   shooting at an empty net, not yet verified. The cases are in the report's `cases`.
@@ -103,7 +122,9 @@ and 10 player-games in the three seasons (counted before the goalie fill, not re
   report's `cases`.
 - **Left out of attempts:** shootouts, penalty shots (in 2025 our goals are 6 below the
   boxscore, the number of penalty-shot goals we leave out) and two `failed-shot-attempt` events
-  in 2025, whose meaning is not known.
+  in 2025, whose meaning is not known. The two outside shootouts in 2022 (and the two seen in 2023, of 13 events; the
+  rest were not listed) have the penalty-shot code (see "The 2022-23 season"), which suggests a penalty shot where no
+  shot was taken.
 
 ## Other counting stats
 
@@ -118,7 +139,8 @@ and 10 player-games in the three seasons (counted before the goalie fill, not re
 - **Giveaways and takeaways are not comparable across seasons.** Skaters' giveaways in the
   boxscore were 19,192 in 2023, 36,824 in 2024 and 39,180 in 2025, and takeaways were 18,298,
   12,065 and 12,099. That is too large a change to be play, so it is probably a change in how
-  the NHL records them (not verified).
+  the NHL records them (not verified). 2022-23 had 21,479 giveaways and 19,262 takeaways, close to 2023-24, so the
+  change falls between 2023-24 and 2024-25.
 - **Penalty minutes** differ from the boxscore for 16, 10 and 4 player-games, always by exactly
   10 minutes too few. Cause not found. The boxscore-against-official comparison found two cases where
   the boxscore has 10 more than the official page, so the boxscore may overcount some penalty
@@ -225,12 +247,13 @@ goalies' boxscore numbers game by game.
   `included_*` columns), so a count and a time cover the same games; shooting percentage uses all games.
 - **Penalty-shot goals** are not in `shot_attempts` (the situation code shows one skater against none, and
   they are not counted as shot attempts). The NHL counts one scored by a team that is shorthanded as a
-  shorthanded goal. Both special-teams tables add those goals, found from the events (situation code 1010 or
+  shorthanded goal, and one scored by a team on the power play as a power-play goal (shown in 2022-23, below);
+  one scored at even strength is neither. Both special-teams tables add the shorthanded and power-play ones, found from the events (situation code 1010 or
   0101, not in a shootout) with the scorer's strength taken from the stint covering that second
   (`team_special_teams.penalty_shot_goals`). There are 16, 7 and 6 penalty-shot goals outside shootouts in
   2023-2025; 0, 1 and 2 were scored shorthanded and the rest at even strength. None was scored on a
-  power play, so the NHL's treatment of that case is untested (power-play goals match with penalty-shot
-  goals left out). With this, shorthanded goals match the NHL for every skater and every team-game in all
+  power play in those seasons (2022-23 has one, which the NHL counts as a power-play goal, see "The 2022-23
+  season"). With this, shorthanded goals match the NHL for every skater and every team-game in all
   three seasons. Found with `scripts/diagnose_shorthanded_goals.py`.
 - **Remaining disagreement:** shots on goal differ by one for a few skaters (power play 5 in each of 2024 and 2025,
   shorthanded 5 and 6; see above), and individual shot attempts and time on ice by strength as
@@ -309,13 +332,21 @@ agrees with the code at 99.86-99.91% of shot attempts.
 
 ## Percentiles and similarity
 
+- **Rebuilt on 2026-12-15.** The percentile tables of 2023 to 2026 had been built on 2 and 4 December, before the fixes of
+  8 and 10 December (blocks, power-play penalty-shot goals, last second of a game, shootout shift rows), so every season's
+  percentiles, the similarity table and the windows were built again, and 2021 and 2022 were added. The rebuilt
+  percentile tables of 2023 to 2026 and the window of 3 are byte-identical to the old ones (compared by file hash), so
+  those fixes changed no value the percentiles use; only the similarity table changed (it now holds 2021 and 2022).
+  What the fixes did change in the app are the basic tables (`player_season_app`: blocks, power-play goals).
+
 - **A percentile is a rank, not a size.** Percentiles are ranks within a season's pool, so a stat that moved league-wide
   between seasons does not matter and seasons are comparable as "how good in his own year". But a rank cannot show how
   far apart two players are: the gap between the 95th and 99th percentile can be large (McDavid's assists per 60 are far
   above everyone's). A percentile of 0 means the lowest of the pool, not zero (Quinn Hughes at 0 for blocks per 60 blocks
   1.63 per 60, the fewest of the defensemen). The app should show the value next to the percentile.
-- **Pool minimum.** 600 minutes of 5v5 keeps about 340-350 forwards and 195-200 defensemen per season (about 11 forwards
-  and 6 defensemen per team, from `scripts/diagnose_skater_minutes.py`). A skater below it is ranked against the pool but
+- **Pool minimum.** 600 minutes of 5v5 keeps 337-352 forwards and 195-200 defensemen per finished season, 2021 to 2025
+  (352/197, 347/198, 337/200, 349/198 and 351/195 in the order 2021 to 2025; about 11 forwards and 6 defensemen per team,
+  from `scripts/diagnose_skater_minutes.py` on the first three seasons). A skater below it is ranked against the pool but
   is not part of it and has no similarity list. A skater who was injured or traded can fall below it. In a season in
   progress the minimum is the same share of 600 minutes as of the games played (`pool_line` in `percentiles.py`: the most
   games any skater has played over the season's length), so it rises with every game; 214.3 minutes after 30 games
@@ -346,7 +377,11 @@ agrees with the code at 99.86-99.91% of shot attempts.
   the league totals of giveaways and takeaways moved sharply between seasons (see "Other counting stats"). Percentiles
   within a season soften this but do not remove it. These stats are in the physical category of the similarity (but not
   in a window of seasons, see below).
-- **Windows of seasons** (the last 3 seasons together; `windows.py`). Each skater's counts are added over the window and
+- **Windows of seasons** (the last 3 or the last 5 seasons together; `windows.py`). Built on 2026-12-15 with `--through 2025`:
+  the window of 3 (2023 to 2025) has 499 forwards and 285 defensemen in the pool, the window of 5 (2021 to 2025) 606 and
+  342; the pool of the 5-season window is larger because 600 minutes over five seasons is a low bar. The all-seasons
+  similarity table holds 6 seasons and 3,246 skater-seasons in the pool (2,070 forwards, 1,176 defensemen) and lists the
+  season in progress too. Each skater's counts are added over the window and
   every rate, percentage and relative stat is worked out again from the sums, never by averaging seasons, so a season
   with little ice time weighs less. A traded player's combined row of each season is used. Skaters are ranked against
   the other skaters' sums, and a skater is in the pool with at least 600 minutes of 5v5 over the whole window, however
@@ -408,6 +443,173 @@ skaters match in 2023, 2024 and 2025. The NST files are not committed.
   leaves the ice; about 1.8 seconds per team-game. Cause not found; no stat a fan reads changes.
 - **Team shot totals** differ by 0.03-0.1% (2025 shots on goal are 0.06% above NST's). Cause not found.
 
+## The 2022-23 season
+
+2022-23 (code 2022): 1,312 regular-season games, 82 per team, all with shifts, 951 skaters and 107 goalies who played
+(19 more goalies dressed and never played). Same checks as the other seasons (`scripts/check_*.py`), run on 2022 and
+on 2023 in the same session for comparison. What differs:
+
+- **The NHL's stats service returns at most 100 rows a request** whatever `limit` says (tested 2026-12-06 on 2022-23 and
+  2025-26), so the reference reports (the NHL's own season reports, used only for checks) are now downloaded in pages of
+  100 with a sort (`ingest_reference.py`). Without a sort the pages repeated rows (944 different of 951).
+- **Shifts missing for some players in 4 games.** The API's shift chart had no or too few shifts for 15 players (the largest
+  gaps were goalies missing a period or an overtime shift; Scott Mayfield in game 2022020567 was 191 seconds short, which
+  was also his gap against the NHL's season report). Found by comparing each player's shift seconds with the boxscore's
+  time on ice (more than 2 seconds short), which is what `fill_missing_shifts.py --repair` checks. The NHL's HTML time-on-ice reports
+  match the boxscore for those players, so `scripts/fill_missing_shifts.py --season 2022 --repair --write` replaces those
+  players' shifts with the report's (the original is kept as `shifts.parquet.bak`, the changes are logged in
+  `data/logs/shift_repairs_2022.json`, `games.parquet` is not touched). Staging replaces `shifts.parquet`, so run it
+  again after re-staging 2022, then the on-ice step and everything after it. After the repair: no player is short; 901 of
+  951 skaters have exactly the NHL's total time on ice (889 before) and none has fewer shifts than the NHL (11 before);
+  time on ice is within 2 seconds of the boxscore for 47,151 of 47,213 player-games (47,139 before). 2023 to 2026 have no
+  such player-game when checked.
+- **Agreement with `situationCode` is lower: 98.95% of events** against 99.29-99.41% in the other seasons. It is lower
+  in a few event types only (2022 against 2023): penalty 86.4% against 97.9%, period-end 91.3% against 96.0%,
+  delayed penalty 97.2% against 98.6%. Shots, hits, faceoffs, giveaways and takeaways are within 0.3 points of 2023. Only 21
+  game-end events have a code in 2022 (1,223 in 2023); the other 1,196 have none, and they have no goals or shots.
+  Cause not found. Plus/minus matches the boxscore for 99.92% of skater-games (47,174 of 47,213), like the other seasons.
+  No single game stands out: the game with the most disagreements (2022021031) has 25 events off, and game
+  2022020567, which had shifts missing before the repair, agrees like the rest afterwards.
+- **Attempts at the second a shift ends.** The on-ice lists use the rule in `onice.py`: for goals, penalties, delayed
+  penalties, period-ends and game-ends a shift's last second counts and its first does not; for every other event, shots
+  included, the first second counts and the last does not. About 80% of scorers' shifts end exactly at the second of their
+  goal (6,558 of 8,233 in 2022, 6,445 of 8,086 in 2023), which is why goals use the end-inclusive rule. For shots, the
+  shooter is missing from the list of his own team when his shift ends at the second of his shot, and his replacement is
+  counted. In 2022 that is much more common than in the other seasons:
+
+  | Shooter not in the on-ice list | 2022 | 2023 |
+  | --- | --- | --- |
+  | All attempts | 4,900 | 316 |
+  | at the end of one of his shifts | 4,885 | 302 |
+  | shots on goal / blocked / missed (shift end) | 3,724 / 748 / 413 | 209 / 44 / 49 |
+  | Blocker not in the opposing list | 948 (all at a shift end) | 40 at a shift end (and 3,363 teammate blocks) |
+
+  The base tables credit the shooter anyway (4,874 attempts in 2022; 304, 142 and 128 in 2023-2025), so his shots, goals
+  and attempts are right; what can differ is whether he is in the on-ice Corsi of the second. Before the blocker fix of
+  December 2026 a blocker in neither list was not credited, so blocks by player and strength were 37,667 against the
+  boxscore's 38,615 in 2022 (98.05% of player-games exact; 2023: 99.93%), the 948 missing being exactly the blockers at a
+  shift end. Such a blocker is now placed by his boxscore team (see "Shots and blocks"), and blocks match the boxscore
+  for 100.00% of player-games. The displayed totals of blocks come from the boxscore.
+  2022 has no blocker listed on the shooter's own team (the other seasons have 7.5-8.9%). Why 2022 has about sixteen times
+  more shots on goal at a shift end is not known. Testing the two rules against `situationCode`, shots fit the end-inclusive
+  rule slightly better in 2022 (shots on goal 99.78% against 99.50%, blocked 99.70% to 99.80%, missed 99.68% to 99.76%)
+  and the current rule better in 2023 (99.80% against 99.74%, 99.87% against 99.77%, 99.82% against 99.78%). That test counts
+  skaters, not who they are, so it cannot say who was on the ice at a change. **The rule was kept** (decision, 2026-12-06):
+  it was chosen on 2023-24 and holds on 2024-26, and a rule that differs by season is harder to keep right. The effect is
+  seen in the comparison with Natural Stat Trick below.
+- **Penalty shots** are left out of the attempts as in the other seasons: 15 penalty-shot goals outside shootouts (4
+  scored shorthanded, 10 at even strength, 1 on a power play). The final scores (8,343 goals) are the 8,233 goal attempts,
+  95 shootout goals and these 15; the boxscore's skater goals are 8,247. The one power-play
+  penalty-shot goal (B. Marchand, BOS, game 2022020179, second 1,499) is counted by the NHL as a power-play goal (boxscore
+  `power_play_goals` 1), so the special-teams tables now add it, as they add the shorthanded ones. Before that,
+  power-play goals were one short of the NHL's (1,716 against 1,717; 950 of 951 skaters, 2,623 of 2,624 team-games exact).
+  Now they match for 2,624 of 2,624 team-games and 951 of 951 skaters (goals, assists and points); shorthanded goals are exact
+  too. Power-play shots on goal are 12,248 against the NHL's 12,247, one skater +1 (950 of 951 exact); the NHL probably does
+  not count that penalty shot as a power-play shot, but which skater it is was not checked.
+- **Team power play** is as in the other seasons: opportunities 8,084 against the NHL's 8,058 (2023: 7,943 against 7,917; 2,569
+  of 2,624 team-games exact), power-play % and penalty-kill % within 0.5 points for all 32 teams.
+- **Time on ice by strength** against the NHL: even strength -0.02%, power play and shorthanded +0.14% (2023: -0.04%, +0.26%);
+  skaters more than 60 s off: 40 at even strength, 16 power play, 7 shorthanded (2023: 75, 45, 28).
+- **Goalies** match the NHL on every stat for all 107 goalies and shutouts with the same rule as before (107 of 107);
+  save percentage matches to 3 decimals for 106 of 107; the 107th, Jett Alexander (8483183), played without facing a shot, so
+  neither we nor the NHL have a save percentage for him (the check counts only goalies with a value on both sides). The 126
+  goalies in our table against 107 in the NHL's report are the 19 who dressed and did not play (games played 0).
+- **Faceoffs** match the NHL's totals for all 951 skaters; by strength 4 faceoffs sit in a different strength than the NHL's
+  (even strength +4, power play -2, shorthanded -2 in total), and zones are exact.
+- **Games played** summed over the season totals is 47,208 while the boxscore has 47,213 skater-games. Games played equal the
+  NHL's for each of the 951 skaters. The five missing skater-games are boxscore rows of players who were listed but did not
+  play (time on ice 0:00, 0 shifts, no stats): games 2022020479, 2022020950, 2022020952, 2022021101 and 2022021165, one
+  player each. We have no row for them, and the NHL does not count them as games played, so nothing is wrong.
+- **Lines and pairs** cover 98.5% of the players' 5v5 time (2023: 98.7%). By side-seconds (`scripts/diagnose_unit_gaps.py`),
+  98.54% is three forwards and two defensemen (2023: 98.69%), 0.87% two forwards and three defensemen, 0.58% four forwards and
+  one defenseman (2023: 0.33%). Most of the rest sits in one team, as in the other seasons: team 21 has 9.5% of its 5v5
+  time (377 minutes) outside a standard line and pair, and no other team more than 2.8%. No player is listed as both a
+  forward and a defenseman.
+- **Position changes.** Counting each skater's most common boxscore group (forwards or defense) in each season of 2022
+  to 2025, one skater changes group: player 8477073, a defenseman in 2022 and 2023 and a forward in 2024 and 2025. Every
+  other skater keeps his group. He is probably the main reason for team 21's gap above: in the line-table check he is
+  in a line or pair for only 3,177 of his 21,075 seconds of 5v5 time in 2022 (not confirmed that it is the same
+  seconds). One skater is listed in both groups within 2023 by this count. A window uses the position he played most.
+- **`failed-shot-attempt` events:** 27 in 2022, of which 25 are in shootouts (left out with the shootout) and 2 are in
+  regular play (games 2022020450 and 2022021070). Both have the penalty-shot `situationCode` (0101), so they look like
+  penalty shots where no shot was taken (inferred from the code, not confirmed). Like penalty shots, they are not in the
+  attempts.
+
+**Natural Stat Trick**, 5v5 and all situations, 2022 and 2023 side by side (all 951 and 924 skaters match):
+
+| | 2022 | 2023 |
+| --- | --- | --- |
+| Team 5v5 Corsi for exact (worst difference) | 28 of 32 (1) | 14 of 32 (2) |
+| Team 5v5 goals for and against exact | 32 of 32 | 27 of 32 |
+| Skaters, 5v5 goals for exact | 944 of 951 | 888 of 924 |
+| Skaters, 5v5 Corsi for within 2 / within 5 | 530 / 798 of 951 | 679 / 884 of 924 |
+| Skaters, 5v5 Corsi for, worst difference | 19 (Connor Murphy) | 11 |
+| All situations, team goals, ours / NST | 8,233 / 8,248 | 8,070 / 8,086 |
+| All situations, team shots on goal, ours / NST | 81,942 / 81,990 | 79,441 / 79,482 |
+
+Team totals and goals are closer than in 2023, and the gaps in all-situations goals are the penalty-shot goals (15 and 16).
+Skater Corsi is further from NST in 2022: some skaters are above NST and some below while the team totals agree, which
+fits the shots at a shift end above. That link was not tested directly (no rebuild with the end-inclusive rule for shots).
+The 2022 NST files are in `data/reference/nst` with the others and are not committed.
+
+## The 2021-22 season
+
+Added 2026-12-08 (named 2021 in the code). Built like 2022, with the checks of December 15, 2026 (`data/logs/checks_final_2021.txt`)
+run after the last rebuild. 2021-22 had 1,312 games.
+
+**Players.** 1,004 skaters and 119 goalies played; 24 goalies were dressed only. The boxscore has 47,211 skater-games and the
+games-played sum is 47,208 (3 are players listed without playing).
+
+**Shifts.** 100 games had a player whose shift seconds differed from the boxscore's time on ice by more than 2 seconds.
+`fill_missing_shifts.py --repair --write` repaired 98 games (223 players, 4,958 shift rows, in
+`data/logs/` repair report); 2 games could not be repaired (2021020326 and 2021021189, the report is not usable).
+
+- **Game 2021020566 was mistimed in the API.** Compared with the HTML report only 65.3% of its shifts were identical
+  (every other repaired game: 99.2% or more, 96 of 97 compared; log `compare_repaired_2021.txt`). The per-player repair mixed
+  two clocks and left 63 extra stints, 339 impossible-skater seconds and 19 stints that disagreed with the on-ice
+  players. The whole game was rewritten from the report with `fill_missing_shifts.py --replace-games 2021020566 --write`
+  (850 shifts, every player within 2 seconds of the boxscore). The 2022 and later seasons have no such game.
+- **API against the report.** On 6 unrepaired 2021 games the API shifts and the report's agree exactly (3 more in 2024).
+  The API's extra rows seen were exact duplicates (the on-ice step dropped 6,432 of 1,010,189 rows).
+- **Shootout rows.** Game 2021020972 had 3 shift rows in period 5; see "Time on ice".
+
+**Plus/minus.** Our on-ice plus/minus equals the boxscore's for 99.70% of skater-games (47,069 of 47,211; 76 below, 66
+above); the largest differences are in games 2021021236, 2021021240 and 2021021273. Strength of the on-ice players
+agrees with the situation code at 98.80% of 402,330 events. `check_base_tables.py` gives a different figure, 99.47% (46,963
+of 47,211 exact; ours -510 against the boxscore's -492), because it works out plus/minus from goals by strength in the
+base tables, while 99.70% is the on-ice plus/minus of `build_onice.py` (`rebuild2_2021_build_onice.txt`). They are two
+measures of the same thing, not a disagreement; the 99.47% line is the same in the checks before and after the final
+rebuild. The base-table measure was not compared for the other seasons.
+
+**Time on ice by strength**, our seconds against the NHL's (skater level): even strength -0.09%, power play +0.62%,
+shorthanded +0.55%. Skaters more than 60 seconds off: 254 (ev), 137 (pp), 104 (sh); 2022 had 40, 16, 7 and 2023 75, 45,
+28. The worst skater is +224 seconds on the power play and +166 shorthanded. Team level (`ppTimeOnIcePerGame` and
+`pkTimeOnIcePerGame` against ours): +0.54% for 2021 (2,219 of 2,624 team-games within 2 seconds, 8 over 60), +0.12% for 2022
+and +0.20% for 2023. The rebuild fixes (game 566, shootout rows, ...) explain 1,737 of 5,742 excess seconds.
+
+- **The rest is the NHL's shift times, not our handling.** In game 2021020390 (2021-12-07, Montreal 2, Tampa Bay 3)
+  Montreal shows 4 skaters against 5 with no penalty in five short stretches (period 1 at 9:22 to 9:34 and 19:23 to
+  19:36 elapsed; period 2 at 1:30 to 1:48 and 14:24 to 14:37; period 3 at 11:50 to 12:10), 76 seconds in all, a power play
+  that did not happen. Every player's shift total equals his boxscore time on ice (no time is missing, the timing is
+  off), all rows were kept by the cleaning, the repair log has no entry for the game, and the situation codes say 5v5.
+  Raw shift rows were looked at for two of the five stretches only. Decision: accept and document. Shots and goals split
+  by strength use the situation code, so they are not affected; only the strength time (about 0.5% high on the power play
+  and penalty kill) is.
+- **Stints against the situation code** at attempts: 99.86% at even strength, 98.00% power play, 95.97% shorthanded,
+  99.51% in all. The disagreement rate by season (before the final fixes for 2021): 2021 0.505% (0.492% after the
+  game-566 fix and shootout rows), 2022 0.29%, 2023 0.13%, 2024 0.09%, 2025 0.08%, 2026 0.07%.
+- **Impossible-skater seconds** (stint seconds with more than 6 or fewer than 3 skaters for a team): 769 in 2021, against
+  237 to 439 in 2023 to 2025. It was 2,009 before the fixes.
+
+**Shots.** The shooter is in the on-ice list of his own team for 95.76% of attempts and is credited anyway for 6,283 of
+them; shots at a shift end look like 2022 (cause not found). Penalty-shot goals outside shootouts: 8, all at even
+strength. Team power-play opportunities: 7,602 here against 7,578 for the NHL.
+
+**Corsi identity.** On-ice attempts for (589,374) and against (589,358) differ by 16, and 5 times the team attempts
+(589,405) is 31 more; this is unequal in every season and is not explained.
+
+**Not compared:** Natural Stat Trick 2021 (files not downloaded); 2026 has no NHL reference reports.
+
 ## Edge cases
 
 What the pipeline and the app do about the cases that could otherwise give a wrong or misleading number.
@@ -417,6 +619,16 @@ What the pipeline and the app do about the cases that could otherwise give a wro
 - **No shift chart for a game** (57 games in 2024-25, 110 so far in 2026-27): marked when downloaded, filled from the
   HTML reports, each game held back if a player's shift time differs from the boxscore by more than 2 seconds. The
   weekly update stops if any game cannot be filled.
+- **A shift chart with some players' shifts missing** (4 games, 15 players in 2022-23; none in 2023 to 2026 when checked):
+  found by comparing each player's shift seconds with the boxscore's time on ice, repaired from the HTML reports with
+  `fill_missing_shifts.py --repair --write` (see "The 2022-23 season"). The weekly update does not run the repair.
+- **A game whose API shift times are wrong for many players** (2021020566): repairing player by player mixes two clocks;
+  rewrite the whole game with `fill_missing_shifts.py --season 2021 --replace-games 2021020566 --write`. Both modes take
+  `--staging-root` to try it in a separate folder first.
+- **Junk shift rows in a shootout period:** dropped in the on-ice step (see "Time on ice").
+- **Re-staging a repaired season:** running `stage_season.py` again undoes the repairs. Redo them in this order:
+  `fill_missing_shifts.py --season 2021 --repair --write`, then `--replace-games 2021020566 --write`, then
+  `build_onice.py` and every build after it (2022 needs only `--repair --write`).
 - **Duplicate, overlapping or other-game shifts:** cleaned before the on-ice join. In 2026-27, 314 of 314,868 shift
   rows were dropped, none for a wrong team, and plus/minus matches the boxscore for 99.91% of skater-games.
 - **A player traded during a season:** one combined row (team "TOT") next to each team's row. Windows of seasons use
@@ -476,5 +688,8 @@ What the pipeline and the app do about the cases that could otherwise give a wro
   not the October 1 those seasons were first downloaded with, so it would write a second set of weekly schedule files
   beside the first. Move the season's old `schedule` folder aside first. The season's length can be saved on its own with
   `--season-length-only`, which does not walk the schedule.
+- **Holes in the NHL's shift times (2021-22):** short stretches where a team shows one skater too few without a penalty
+  (game 2021020390: 76 seconds of fake power play). It makes strength time about 0.5% high on the power play and penalty
+  kill in 2021 and cannot be fixed from the data we have. See "The 2021-22 season".
 - **A change in the NHL's API or HTML report layout:** the checks in the weekly update would stop the run, but nothing
   tests that they do.

@@ -10,7 +10,8 @@ Inputs (rows from the staging tables):
              event_type, situation_code, event_owner_team_id
 
 Method:
-  1. Clean the shifts: drop duplicate and overlapping rows (see clean_shifts), mark
+  1. Clean the shifts: drop rows in a shootout period (see without_shootout_shifts), drop duplicate
+     and overlapping rows (see clean_shifts), mark
      goalies, flag the shifts that were ambiguous, and fill goalie gaps from dropped
      period-long goalie rows (see fill_goalie_gaps).
   2. For every event, find the shifts that are active at the event's second.
@@ -73,6 +74,21 @@ def shifts_of_game_teams(shift_rows, game):
     """
     teams = {game["home_team_id"], game["away_team_id"]}
     return [row for row in shift_rows if row["team_id"] in teams]
+
+
+def without_shootout_shifts(shift_rows, game):
+    """Remove shift rows in a shootout period.
+
+    A shootout has no shifts, but the NHL's shift chart sometimes holds a few rows in period 5 of a game that
+    ended in one (2021-22 game 2021020972: three rows of 4199-5100, which made a 901-second stint with one skater).
+    They are removed when the game's last period was a shootout (`last_period_type` 'SO'): its period number is
+    `last_period_number`. A game that did not end in a shootout (or a game record without those two keys) keeps all
+    its rows, so the later overtime periods of a playoff game are not touched.
+    """
+    if game.get("last_period_type") != "SO" or not game.get("last_period_number"):
+        return shift_rows
+    shootout_period = game["last_period_number"]
+    return [row for row in shift_rows if row["period"] < shootout_period]
 
 
 def is_period_long(row):

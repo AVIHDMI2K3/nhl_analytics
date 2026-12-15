@@ -24,7 +24,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 METRICS_ROOT = REPO_ROOT / "data" / "metrics"
 APP_DATA_ROOT = REPO_ROOT / "app_data"
-DEFAULT_SEASONS = (2023, 2024, 2025, 2026)
+DEFAULT_SEASONS = (2021, 2022, 2023, 2024, 2025, 2026)
 SEASON_TABLES = (
     "player_season_app",
     "goalie_season_display",
@@ -33,7 +33,7 @@ SEASON_TABLES = (
     "team_season_app",
 )
 ALL_SEASON_TABLES = ("player_similarity",)
-DEFAULT_WINDOWS = (3,)  # numbers of seasons; build them with build_player_window_percentiles.py and ..._similarity.py
+DEFAULT_WINDOWS = (3, 5)  # numbers of seasons; build them with build_player_window_percentiles.py and ..._similarity.py
 WINDOW_TABLES = ("player_window_percentiles", "player_window_similarity")
 
 

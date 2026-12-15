@@ -173,5 +173,19 @@ def test_stint_index_boundaries():
     assert index.at(60)["name"] == "second"
     assert index.at(60, end_inclusive=True)["name"] == "first"
     assert index.at(0)["name"] == "first" and index.at(0, end_inclusive=True) is None
-    assert index.at(120) is None and index.at(120, end_inclusive=True)["name"] == "second"
+    assert index.at(120)["name"] == "second" and index.at(120, end_inclusive=True)["name"] == "second"
     assert index.at(500) is None and index.at(500, end_inclusive=True) is None
+
+
+def test_stint_index_keeps_an_event_on_the_last_second_of_the_last_stint():
+    rows = [
+        {"start_game_seconds": 0, "end_game_seconds": 60, "name": "first"},
+        {"start_game_seconds": 100, "end_game_seconds": 160, "name": "second"},
+    ]
+    index = stints.StintIndex(rows)
+    assert index.at(60)["name"] == "first"  # the last second of the stint before a gap
+    assert index.at(80) is None  # inside the gap
+    assert index.at(100)["name"] == "second"  # a stint that starts there wins
+    assert index.at(160)["name"] == "second"  # the last second of the last stint
+    assert index.at(161) is None
+    assert index.at(60, end_inclusive=True)["name"] == "first" and index.at(80, end_inclusive=True) is None

@@ -26,6 +26,7 @@ from team_special_teams import (
     build_team_game_rows,
     build_team_season_rows,
     penalty_shot_goals,
+    power_play_penalty_shot_goals,
     prepare_penalties,
     shorthanded_penalty_shot_goals,
     stint_strength,
@@ -101,7 +102,11 @@ def main():
         f"by the scoring team's strength in the stint: {by_strength}"
     )
     game_rows = build_team_game_rows(
-        games, prepare_penalties(events, games), attempts, shorthanded_penalty_shot_goals(shots, stints_by_game)
+        games,
+        prepare_penalties(events, games),
+        attempts,
+        shorthanded_penalty_shot_goals(shots, stints_by_game),
+        power_play_penalty_shot_goals(shots, stints_by_game),
     )
     season_rows = build_team_season_rows(game_rows, team_abbrevs(staging))
     for row in game_rows + season_rows:

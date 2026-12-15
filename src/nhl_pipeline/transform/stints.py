@@ -248,7 +248,9 @@ class StintIndex:
 
     Goals and a few other events belong to the stint that ENDS at their second
     (end_inclusive=True, the same boundary rule as Phase 3); everything else belongs to
-    the stint that STARTS at it. Returns None between periods or outside the stints.
+    the stint that STARTS at it. An event stamped on the very second a stint ends, with no stint
+    starting then (the last second of a period or of the game), belongs to that last stint, so
+    it is not lost. Returns None between periods or outside the stints.
     """
 
     def __init__(self, rows):
@@ -262,6 +264,6 @@ class StintIndex:
                 return self.rows[index]
         else:
             index = bisect_right(self.starts, time) - 1
-            if index >= 0 and time < self.rows[index]["end_game_seconds"]:
+            if index >= 0 and time <= self.rows[index]["end_game_seconds"]:
                 return self.rows[index]
         return None

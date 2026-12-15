@@ -32,3 +32,12 @@ def test_a_time_on_ice_difference_is_reported():
     players = [box(100, 3, "home", 40), box(200, 9, "away", 60), box(77, 77, "away", 10)]
     rows, problems = f.build_game(7, players, {"home": 1, "away": 2}, {}, lambda side: HOME if side == "TH" else AWAY)
     assert problems["unmatched"] == [] and problems["toi"] == [(100, 25, 40)] and len(rows) == 3
+
+
+def test_a_short_player_is_repaired_from_the_report_and_the_rest_is_reported():
+    players = [box(100, 3, "home", 25), box(200, 9, "away", 90)]
+    fixed, unfixable, unmatched = f.repair_game(
+        7, players, {"home": 1, "away": 2}, {}, lambda side: HOME if side == "TH" else AWAY, [100, 200]
+    )
+    assert list(fixed) == [100] and [r["team_id"] for r in fixed[100]] == [1]
+    assert unfixable == [(200, 60, 90)] and unmatched == [(77, "NOBODY, NO")]

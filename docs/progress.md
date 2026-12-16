@@ -13,6 +13,7 @@ Last updated: 2026-12-16
 
 - Live at https://nhl-analytics.streamlit.app/. Before the push of 2026-12-16 it showed seasons 2023-24 to 2025-26 plus 2026-27 in progress (data through 2026-12-03) and the window of the last 3 seasons.
 - 2026-27 is updated weekly with `scripts/weekly_update.ps1`, then `app_data/` is committed.
+- Automated (prepare only): the Windows scheduled task "NHL weekly update" runs `scripts/scheduled_update.ps1` every Monday at 12:00 Dubai time. It runs the weekly update, logs to `data/logs/weekly_update_<date>_<time>.log`, opens the log in Notepad and commits nothing; Avi looks at the app and commits `app_data/`. It runs only while Avi is signed in; if the PC is off at 12:00 it starts when next available, and it may wake the PC from sleep (settings, not tested). The task lives in Windows, not in the repo.
 - Window mode works on Player Comparison and Player Similarity, including the compare button from a window match. Committed, CI green. The pages list whatever `window=N` folders exist, so a window of 5 needed no app code.
 - Season length (82 / 84) and the season's first game date come from the NHL, not from rules.
 - PUSHED 2026-12-16 (commit 937578f, CI green): `app_data/` exported for 2021-22 to 2026-27 and windows of 3 and 5 (35 files, 9.68 MB), from tables rebuilt with all the fixes below. For the seasons already live, git showed changes only in `player_season_app` (2023 to 2026), `team_season_app` (2026) and `player_similarity`; their percentile and window-3 tables are byte-identical to the old ones. Avi checked the live app after the redeploy: everything shows and works.
@@ -57,20 +58,10 @@ Next:
 2. `scripts/weekly_update.ps1`: its header comment only names the 3-season window; when a season finishes the window 5 needs the same `--through` step.
 3. Before April: `tests/test_app_data_consistency.py` calls a season finished once its pool minimum is 600 minutes, which can happen before the season ends (when one skater has played all 84 games); the test would then want windows that end at 2026 (from reading the code, not tested).
 
-## Changed, not committed yet
+## Last commit: the scheduled update
 
-Everything listed here was committed and pushed in 937578f on 2026-12-16 (CI green); only this file's update about that is new.
-
-- `src/nhl_pipeline/ingest/ingest_reference.py` and `tests/test_ingest_reference.py`: paging with a sort.
-- `src/nhl_pipeline/transform/shift_reports.py`, `scripts/fill_missing_shifts.py` and their tests: `--repair`, `--replace-games`, `--staging-root`.
-- `src/nhl_pipeline/transform/team_special_teams.py`, `build_team_special_teams.py`, `build_player_special_teams.py`, `tests/test_team_special_teams.py`: power-play penalty-shot goals count as power-play goals.
-- `src/nhl_pipeline/transform/shot_attempts.py`, `build_shot_attempts.py`, `tests/test_shot_attempts.py`: blocker placed by boxscore team.
-- `src/nhl_pipeline/transform/stints.py`, `tests/test_stints.py`: last-second fix.
-- `src/nhl_pipeline/transform/onice.py`, `build_onice.py`, `tests/test_onice.py`: shootout-period shift rows removed.
-- `CLAUDE.md` (new, repo root; for Claude Code).
-- `config/settings.py`, `scripts/export_app_data.py`, `tests/test_export_app_data_windows.py`, `README.md`: six seasons, windows 3 and 5.
-- `app_data/` (re-exported), `docs/project_map.md` (regenerated), `docs/progress.md`, `docs/data_notes.md`.
-- Last full test run (2026-12-16, after the test fix): 557 passed.
+- `scripts/scheduled_update.ps1` (new), `docs/progress.md`.
+- `app_data/` (5 files) from the first run of the scheduled task, started by hand on 2026-12-16 (task result 0, 557 passed). Same 546 games as 9d8815e, with small changes: 18 skaters' ice time, shifts or shot attempts moved. Ice time comes from the boxscore, so the NHL's data changed between the two downloads (read as late corrections).
 
 ## Known edge cases still open
 

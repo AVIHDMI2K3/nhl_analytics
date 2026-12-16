@@ -9,9 +9,16 @@ Run it with the nhl conda environment active:
     .\scripts\weekly_update.ps1 -Season 2026 -SkipTests
 
 What it does not do, because it is not weekly work:
-  - The 3-season window ends at the last full season, so it only changes when a season finishes. Then: add the
-    season's start year to config/settings.py and scripts/export_app_data.py, build the percentiles with the default
-    minimum of 600 minutes, and rebuild the windows with --through set to the finished season.
+  - The windows of the last 3 and 5 seasons end at the newest finished season, so they change only when a season
+    finishes. Then run this script once more after the last game, and after it, with F the finished season's start
+    year (the scripts are in src/nhl_pipeline/transform):
+        build_player_window_percentiles.py --size 3 --through F
+        build_player_window_percentiles.py --size 5 --through F
+        build_player_window_similarity.py --size 3
+        build_player_window_similarity.py --size 5
+        python scripts/export_app_data.py
+  - When a new season starts, add its start year to SEASONS in config/settings.py and to DEFAULT_SEASONS in
+    scripts/export_app_data.py, and run this script with -Season set to it (or change the default below).
   - The tables of finished seasons are not rebuilt.
 #>
 param(

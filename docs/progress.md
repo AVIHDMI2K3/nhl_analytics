@@ -55,10 +55,10 @@ Done on disk:
 Next:
 
 1. Weekly update run on 2026-12-16: 546 games, data through 2026-12-15, 158 games filled from the HTML reports, plus/minus 99.93%, 557 tests passed, no player with short shifts. Six files in `app_data/` changed. Avi looked at the app locally; committed and pushed.
-2. `scripts/weekly_update.ps1`: its header comment only names the 3-season window; when a season finishes the window 5 needs the same `--through` step.
+2. DONE 2026-12-16: the header comment of `scripts/weekly_update.ps1` now lists the steps for both windows (3 and 5) when a season finishes, and what to add when a new one starts.
 3. FIXED 2026-12-16: `tests/test_app_data_consistency.py` called a season finished once its pool minimum was 600 minutes. Replayed on 2021-22 to 2025-26, one skater had played all 82 games 2 to 7 days before the season ended, so the test would have asked for windows through an unfinished season. `export_app_data.py` now writes `app_data/season_status.json` (each season's last date on the saved league schedule; over once that date has passed) and the test reads it. A cancelled game therefore does not keep a season open (tested with made-up schedules only; no season here has one). Export tables byte-identical, 561 passed.
 
-## Last commit: the scheduled update
+## The scheduled update (commit 6bc1569)
 
 - `scripts/scheduled_update.ps1` (new), `docs/progress.md`.
 - `app_data/` (5 files) from the first run of the scheduled task, started by hand on 2026-12-16 (task result 0, 557 passed). Same 546 games as 9d8815e, with small changes: 18 skaters' ice time, shifts or shot attempts moved. Ice time comes from the boxscore, so the NHL's data changed between the two downloads (read as late corrections).

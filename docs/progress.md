@@ -11,11 +11,11 @@ Last updated: 2026-12-16
 
 ## State of the app
 
-- Live at https://nhl-analytics.streamlit.app/. What is LIVE (last commit): seasons 2023-24 to 2025-26 plus 2026-27 in progress (data through 2026-12-03), window of the last 3 seasons.
+- Live at https://nhl-analytics.streamlit.app/. Before the push of 2026-12-16 it showed seasons 2023-24 to 2025-26 plus 2026-27 in progress (data through 2026-12-03) and the window of the last 3 seasons.
 - 2026-27 is updated weekly with `scripts/weekly_update.ps1`, then `app_data/` is committed.
 - Window mode works on Player Comparison and Player Similarity, including the compare button from a window match. Committed, CI green. The pages list whatever `window=N` folders exist, so a window of 5 needed no app code.
 - Season length (82 / 84) and the season's first game date come from the NHL, not from rules.
-- ON DISK, NOT COMMITTED (2026-12-16): `app_data/` exported for 2021-22 to 2026-27 and windows of 3 and 5 (35 files, 9.68 MB), from tables rebuilt with all the fixes below. For the seasons already live, git shows changes only in `player_season_app` (2023 to 2026), `team_season_app` (2026) and `player_similarity`; their percentile and window-3 tables are byte-identical to the old ones. Waiting for Avi's commit, push, then check CI and the live app.
+- PUSHED 2026-12-16 (commit 937578f, CI green): `app_data/` exported for 2021-22 to 2026-27 and windows of 3 and 5 (35 files, 9.68 MB), from tables rebuilt with all the fixes below. For the seasons already live, git showed changes only in `player_season_app` (2023 to 2026), `team_season_app` (2026) and `player_similarity`; their percentile and window-3 tables are byte-identical to the old ones. Avi checked the live app after the redeploy: everything shows and works.
 
 ## Decisions
 
@@ -53,10 +53,13 @@ Done on disk:
 
 Next:
 
-1. Avi makes the one big commit and pushes; check CI and the live app.
+1. Weekly update run on 2026-12-16: 546 games, data through 2026-12-15, 158 games filled from the HTML reports, plus/minus 99.93%, 557 tests passed, no player with short shifts. Six files in `app_data/` changed. Avi looked at the app locally; committed and pushed.
 2. `scripts/weekly_update.ps1`: its header comment only names the 3-season window; when a season finishes the window 5 needs the same `--through` step.
+3. Before April: `tests/test_app_data_consistency.py` calls a season finished once its pool minimum is 600 minutes, which can happen before the season ends (when one skater has played all 84 games); the test would then want windows that end at 2026 (from reading the code, not tested).
 
 ## Changed, not committed yet
+
+Everything listed here was committed and pushed in 937578f on 2026-12-16 (CI green); only this file's update about that is new.
 
 - `src/nhl_pipeline/ingest/ingest_reference.py` and `tests/test_ingest_reference.py`: paging with a sort.
 - `src/nhl_pipeline/transform/shift_reports.py`, `scripts/fill_missing_shifts.py` and their tests: `--repair`, `--replace-games`, `--staging-root`.

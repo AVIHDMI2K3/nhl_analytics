@@ -48,11 +48,12 @@ all-situations league Corsi for matches Natural Stat Trick's 777,260 with 777,25
 from either source would be left out of every table built from stints; the advanced tables carry both
 `games_played` and `games_included` so the app can show them side by side.
 
-**110 games of 2026-27 (so far) also have no API shifts**, in two blocks of consecutive game ids (2026020154 to
-2026020203 and 2026020299 to 2026020358), which looks like the NHL's shift service missing whole dates. Asking again
-(`ingest_season.py --recheck-empty`) returned nothing new. The HTML fill handled all 110 (82,056 shifts, every game
-within 2 seconds of the boxscore). The weekly update runs the fill every time and stops if any game cannot be
-filled.
+**158 games of 2026-27 (through 15 December) also have no API shifts**, in three blocks of consecutive game ids
+(2026020154 to 2026020203, 2026020299 to 2026020358 and 2026020448 to 2026020495), which looks like the NHL's shift
+service missing whole dates. Asking again (`ingest_season.py --recheck-empty`) returned nothing new. The HTML fill
+handled all 158 (117,762 shifts, every game within 2 seconds of the boxscore). The weekly update runs the fill every
+time and stops if any game cannot be filled. On the same day `fill_missing_shifts.py --season 2026 --repair` found no
+player with short API shifts.
 
 **One game's shift chart held another game's shifts.** The chart for 2025020565 (NJD-BUF) also
 had the shifts of SJS-VGK, 667 rows. Shifts by a team that is not in the game are removed.

@@ -1,5 +1,7 @@
 """Tests for scripts/export_app_data.py."""
 
+import datetime
+import json
 import sys
 from pathlib import Path
 
@@ -8,6 +10,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import export_app_data as ex  # noqa: E402
 import pytest  # noqa: E402
+from rawstore import schedule_path, write_gz_atomic  # noqa: E402
 
 
 def make_sources(metrics, seasons, skip=()):
@@ -44,3 +47,40 @@ def test_missing_source_stops_the_export_and_writes_nothing(tmp_path):
     with pytest.raises(FileNotFoundError, match="team_season_app"):
         ex.export([2025], metrics, app)
     assert not app.exists()
+
+
+def save_week(raw, season, week, games_by_date, game_type=2):
+    days = [
+        {"date": date, "games": [{"id": i, "gameType": game_type, "season": season * 10000 + season + 1} for i in ids]}
+        for date, ids in games_by_date.items()
+    ]
+    write_gz_atomic(schedule_path(raw, season, week), json.dumps({"gameWeek": days}).encode())
+
+
+def over(raw, today):
+    return ex.season_status([2026], raw, datetime.date.fromisoformat(today))["2026"]["over"]
+
+
+def test_a_season_is_over_only_after_its_last_scheduled_date(tmp_path):
+    save_week(tmp_path, 2026, "2027-04-05", {"2027-04-08": [1], "2027-04-10": [2]})
+    assert not over(tmp_path, "2027-04-09")
+    assert not over(tmp_path, "2027-04-10")
+    assert over(tmp_path, "2027-04-11")
+
+
+def test_a_game_moved_to_a_later_date_keeps_the_season_open(tmp_path):
+    save_week(tmp_path, 2026, "2027-04-05", {"2027-04-10": [1]})
+    save_week(tmp_path, 2026, "2027-04-12", {"2027-04-13": [2]})
+    assert not over(tmp_path, "2027-04-11")
+    assert over(tmp_path, "2027-04-14")
+
+
+def test_playoff_games_do_not_count(tmp_path):
+    save_week(tmp_path, 2026, "2027-04-05", {"2027-04-10": [1]})
+    save_week(tmp_path, 2026, "2027-04-19", {"2027-04-20": [2]}, game_type=3)
+    assert over(tmp_path, "2027-04-11")
+
+
+def test_a_season_without_a_saved_schedule_stops_the_export(tmp_path):
+    with pytest.raises(FileNotFoundError, match="2026"):
+        ex.season_status([2026], tmp_path, datetime.date(2027, 5, 1))

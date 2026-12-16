@@ -1,6 +1,7 @@
 """Checks that config/settings.py and app_data/ agree, so a season added in one place is not forgotten in the other.
 Skipped when app_data/ is not there."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -14,7 +15,6 @@ import pandas as pd  # noqa: E402
 from config import settings  # noqa: E402
 
 APP_DATA = ROOT / "app_data"
-POOL_MINUTES = 600  # a finished season only ranks skaters with at least this many minutes of 5v5
 
 
 def exported_seasons():
@@ -22,10 +22,9 @@ def exported_seasons():
 
 
 def is_finished(season):
-    """A finished season ranks only skaters with 600 minutes; the season in progress ranks everyone."""
-    path = APP_DATA / f"season={season}" / "player_season_percentiles.parquet"
-    table = pd.read_parquet(path, columns=["in_pool", "minutes_5v5"], partitioning=None)
-    return table.loc[table["in_pool"], "minutes_5v5"].min() >= POOL_MINUTES
+    """Whether the season's last scheduled date had passed when it was exported."""
+    status = json.loads((APP_DATA / "season_status.json").read_text(encoding="utf-8"))
+    return status[str(season)]["over"]
 
 
 @pytest.fixture(scope="module")

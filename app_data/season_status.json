@@ -1,0 +1,26 @@
+{
+  "2021": {
+    "last_scheduled": "2022-05-01",
+    "over": true
+  },
+  "2022": {
+    "last_scheduled": "2023-04-14",
+    "over": true
+  },
+  "2023": {
+    "last_scheduled": "2024-04-18",
+    "over": true
+  },
+  "2024": {
+    "last_scheduled": "2025-04-17",
+    "over": true
+  },
+  "2025": {
+    "last_scheduled": "2026-04-16",
+    "over": true
+  },
+  "2026": {
+    "last_scheduled": "2027-04-10",
+    "over": false
+  }
+}

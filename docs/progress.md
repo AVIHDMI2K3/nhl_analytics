@@ -56,7 +56,7 @@ Next:
 
 1. Weekly update run on 2026-12-16: 546 games, data through 2026-12-15, 158 games filled from the HTML reports, plus/minus 99.93%, 557 tests passed, no player with short shifts. Six files in `app_data/` changed. Avi looked at the app locally; committed and pushed.
 2. `scripts/weekly_update.ps1`: its header comment only names the 3-season window; when a season finishes the window 5 needs the same `--through` step.
-3. Before April: `tests/test_app_data_consistency.py` calls a season finished once its pool minimum is 600 minutes, which can happen before the season ends (when one skater has played all 84 games); the test would then want windows that end at 2026 (from reading the code, not tested).
+3. FIXED 2026-12-16: `tests/test_app_data_consistency.py` called a season finished once its pool minimum was 600 minutes. Replayed on 2021-22 to 2025-26, one skater had played all 82 games 2 to 7 days before the season ended, so the test would have asked for windows through an unfinished season. `export_app_data.py` now writes `app_data/season_status.json` (each season's last date on the saved league schedule; over once that date has passed) and the test reads it. A cancelled game therefore does not keep a season open (tested with made-up schedules only; no season here has one). Export tables byte-identical, 561 passed.
 
 ## Last commit: the scheduled update
 

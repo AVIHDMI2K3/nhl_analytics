@@ -1,6 +1,8 @@
 """Loads the app's tables from app_data/. Each table is read once and kept in memory (cached) so a click on the
 page does not read the file again. Pages call these functions and never build file paths themselves."""
 
+import json
+
 import pandas as pd
 import streamlit as st
 from shared import settings
@@ -39,6 +41,12 @@ def load_goalies(season):
 def load_percentiles(season):
     """Skater percentiles of one season, one row per player and stat (player_season_percentiles)."""
     return _read("player_season_percentiles", season)
+
+
+@st.cache_data(show_spinner=False)
+def load_season_status():
+    """{season (text): {"last_scheduled": date, "over": bool}} for every exported season (season_status.json)."""
+    return json.loads((settings.APP_DATA_ROOT / "season_status.json").read_text(encoding="utf-8"))
 
 
 def window_sizes():

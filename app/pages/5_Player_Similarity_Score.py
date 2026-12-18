@@ -18,6 +18,7 @@ st.caption(
 )
 
 similarity = loaders.load_similarity()
+label_of = similar_view.progress_label(settings.season_label, loaders.load_season_status())
 modes = similar_view.mode_options(similarity)
 
 season_column, player_column, mode_column = st.columns([1, 3, 3])
@@ -53,7 +54,7 @@ if every_season:
         each: similar_view.player_options(loaders.load_percentiles(each), similarity, each, mode, small_below(each))
         for each in settings.SEASONS
     }
-    options = similar_view.season_player_options(by_season, settings.season_label)
+    options = similar_view.season_player_options(by_season, label_of)
 else:
     names = loaders.load_percentiles(season) if size is None else window_percentiles
     options = similar_view.player_options(names, similarity, season, mode, small_below(season) if size is None else 0)
@@ -102,9 +103,9 @@ pool_name = compare_view.POSITION_GROUP_NAMES[found["position_group"].iloc[0]]
 if size is not None:
     st.subheader(f"The {pool_name} most like {found['name'].iloc[0]} over the last {size} seasons")
 elif mode == "same_season":
-    st.subheader(f"The {pool_name} most like {found['name'].iloc[0]} in {settings.season_label(season)}")
+    st.subheader(f"The {pool_name} most like {found['name'].iloc[0]} in {label_of(season)}")
 else:
-    st.subheader(f"The {pool_name} most like {found['name'].iloc[0]} ({settings.season_label(season)}) in any season")
+    st.subheader(f"The {pool_name} most like {found['name'].iloc[0]} ({label_of(season)}) in any season")
     st.caption(
         "Percentiles are ranks within each season, so a match from another season is someone who ranked the same way "
         "in his own year. A player's own other seasons are never matches."
@@ -117,7 +118,7 @@ else:
 limits = {int(each): small_below(int(each)) for each in found["other_season"].unique()} if size is None else None
 table = similar_view.display_table(
     found,
-    settings.season_label if size is None else lambda _: window_text,
+    label_of if size is None else lambda _: window_text,
     similar_view.minutes_lookup(played),
     limits,
 )

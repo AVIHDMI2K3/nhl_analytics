@@ -289,3 +289,22 @@ def test_a_clicked_window_match_has_its_player_and_the_window_is_named_by_the_si
     found = sv.matches(window, 2025, 1, "window_3")
     assert sv.chosen_match(found, [1])["player_id"] == 3
     assert sv.compare_period(3, sv.chosen_match(found, [1])["season"]) == "window_3"
+
+
+def test_a_season_that_is_not_over_is_labelled_in_progress():
+    status = {"2025": {"over": True}, "2026": {"over": False}}
+    label = sv.progress_label(lambda season: f"S{season}", status)
+    assert label(2026) == "S2026 (in progress)"
+    assert label(2025) == "S2025"
+
+
+def test_a_season_without_a_status_is_labelled_as_it_is():
+    assert sv.progress_label(str, {})(2024) == "2024"
+
+
+def test_the_progress_label_reaches_the_picker_and_the_matches_table(similarity):
+    label = sv.progress_label(lambda season: f"S{season}", {"2025": {"over": False}})
+    options = sv.season_player_options({2025: {1: "A (TOR, C)"}}, label)
+    assert options == {(2025, 1): "A (TOR, C) - S2025 (in progress)"}
+    table = sv.display_table(sv.matches(similarity, 2025, 1, "all_seasons"), label)
+    assert table["Season"].str.endswith("(in progress)").any()

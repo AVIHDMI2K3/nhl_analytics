@@ -38,6 +38,7 @@ POOL_MINUTES = 600
 # share of the season played is marked as a small sample: his percentiles rest on too little play to trust. The line is
 # read from the percentile table (its pool_minutes column), which rises with every game.
 SMALL_SAMPLE_NOTE = "small sample"
+IN_PROGRESS_NOTE = "(in progress)"
 MINUTES_COLUMN = "5v5 min"
 NOTE_COLUMN = "Note"
 
@@ -104,6 +105,17 @@ def player_options(percentiles, similarity, season, mode=None, small_below=0):
         for player_id, label in compare_view.player_options(percentiles).items()
         if player_id in entered
     }
+
+
+def progress_label(season_label, status):
+    """`season_label` with " (in progress)" added for a season that `status` (season_status.json) says is not over.
+    A season the status does not list is labelled as it is."""
+
+    def label(season):
+        text = season_label(season)
+        return text if status.get(str(season), {}).get("over", True) else f"{text} {IN_PROGRESS_NOTE}"
+
+    return label
 
 
 def season_player_options(options_by_season, season_label):

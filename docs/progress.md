@@ -58,14 +58,16 @@ Next:
 2. DONE 2026-12-16: the header comment of `scripts/weekly_update.ps1` now lists the steps for both windows (3 and 5) when a season finishes, and what to add when a new one starts.
 3. FIXED 2026-12-16: `tests/test_app_data_consistency.py` called a season finished once its pool minimum was 600 minutes. Replayed on 2021-22 to 2025-26, one skater had played all 82 games 2 to 7 days before the season ended, so the test would have asked for windows through an unfinished season. `export_app_data.py` now writes `app_data/season_status.json` (each season's last date on the saved league schedule; over once that date has passed) and the test reads it. A cancelled game therefore does not keep a season open (tested with made-up schedules only; no season here has one). Export tables byte-identical, 561 passed.
 
+## Season in progress labelled on Player Similarity (2026-12-18)
+
+Decided with Avi: keep the season in progress among the matches ("All seasons" mode and the same-season mode) and label it. A season `app_data/season_status.json` says is not over is shown as "2026-27 (in progress)" in the Season column of the matches table, in the "All seasons" player picker and in the heading. The season dropdown and the windows (finished seasons only) are unchanged. The label goes by the status file, not by the pool minimum, so it stays until the season's last scheduled date has passed. Changed: `app/loaders.py` (`load_season_status`), `app/similar_view.py` (`progress_label`), `app/pages/5_Player_Similarity_Score.py`, `tests/test_similar_view.py`; 564 passed. Checked headless on the real page (McDavid 2026-27 matches labelled, finished seasons not); Avi checked it on the local server: the labels show for 2026-27 and not for the finished seasons.
+
 ## The scheduled update (commit 6bc1569)
 
 - `scripts/scheduled_update.ps1` (new), `docs/progress.md`.
 - `app_data/` (5 files) from the first run of the scheduled task, started by hand on 2026-12-16 (task result 0, 557 passed). Same 546 games as 9d8815e, with small changes: 18 skaters' ice time, shifts or shot attempts moved. Ice time comes from the boxscore, so the NHL's data changed between the two downloads (read as late corrections).
 
 ## Known edge cases still open
-
-- The "all seasons" mode of the similarity table lists the season in progress too: matches such as Quinn Hughes 2026 or Bouchard 2026 appear for Makar (2024), from a pool whose minimum is 214 minutes, not 600. Not decided whether that is intended.
 
 - Corrections the NHL makes more than 7 days after a game are not picked up.
 - A test for a change in the NHL's response layout.

@@ -13,7 +13,7 @@ DEFAULT_MIN_MINUTES_5V5 = 0
 DEFAULT_MIN_GAMES_GOALIE = 10
 DEFAULT_MIN_MINUTES_UNIT = 100
 
-# Fill these in once the repo is public; the Home page shows plain text until then.
+# The Home page links to these; if one is empty it shows plain text instead.
 GITHUB_URL = "https://github.com/AVIHDMI2K3/nhl_analytics"
 DATA_NOTES_URL = "https://github.com/AVIHDMI2K3/nhl_analytics/blob/main/docs/data_notes.md"
 

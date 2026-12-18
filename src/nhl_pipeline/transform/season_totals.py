@@ -7,7 +7,7 @@ are taken from it as they are and not worked out again from the play-by-play.
 
 One row per skater and team for the season, so a player traded mid-season has two rows. The
 fan view combines them. Games played is the number of games in which the skater had time on ice. Checked against the
-NHL's skater report, this matches for every skater in all three seasons; counting every game
+NHL's skater report, this matches for every skater in 2023-24 to 2025-26; counting every game
 he is listed in was off by one for one skater in 2024 and in 2025.
 Faceoff percentage is not here: the boxscore gives only a percentage per game, which cannot be
 added up. Stats that depend on who was on the ice come from the stints (base_tables.py).

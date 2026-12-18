@@ -8,7 +8,7 @@ st.set_page_config(page_title="NHL Analytics", layout="wide")
 st.title("Advanced NHL stats, explained for fans")
 st.write(
     "Look up any skater or goalie, see which lines and defense pairs worked, compare two players side by side, "
-    "and find the players who play most like a favorite. Three regular seasons, built from the NHL's own "
+    "and find the players who play most like a favorite. Regular seasons from 2021-22 on, built from the NHL's own "
     "play-by-play and shift data."
 )
 st.page_link("pages/1_Players.py", label="Browse players", icon=":material/arrow_forward:")
@@ -29,7 +29,10 @@ cards = [
         "Player Comparison",
         "Two players side by side, each stat ranked against the players of his position that season.",
     ),
-    ("Player Similarity Score", "The closest players to the one you pick, in the same season or across all three."),
+    (
+        "Player Similarity Score",
+        "The closest players to the one you pick, in the same season, across every season or over the last few.",
+    ),
     ("Teams", "Team records, shot share, power play and penalty kill, all in one table."),
 ]
 built = {"Players", "Lines and Pairs", "Teams", "Player Comparison", "Player Similarity Score"}

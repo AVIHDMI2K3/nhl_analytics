@@ -320,7 +320,7 @@ against per 60). Default charts, 8 stats each:
 - Defensemen: goals per 60, assists per 60, shot attempts for per 60, shot attempts against per 60, relative Corsi %,
   blocks per 60, hits per 60, takeaways per 60.
 
-**Similarity.** Every skater-season in the pool (about 1,630 over three seasons) is an entry described by its
+**Similarity.** Every skater-season in the pool (about 3,250 over the six seasons 2021-22 to 2026-27, the last still in progress) is an entry described by its
 percentiles. Forwards are compared only with forwards and defensemen with defensemen. The 29 stats are in five categories
 (scoring, shot share, shot volume, physical and defensive, usage) that count equally, so the many shot-share stats
 cannot drown out the others. The gap of a category is the root mean squared percentile difference of its stats

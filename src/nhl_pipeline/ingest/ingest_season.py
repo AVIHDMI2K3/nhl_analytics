@@ -61,7 +61,7 @@ REGULAR_SEASON = 2  # the game-type digits of the game ID
 PLAYOFFS = 3
 REFRESHED_ENDPOINTS = ("play-by-play", "boxscore")  # what a correction changes; the shift chart is not asked again
 FINISHED_STATES = ("OFF", "FINAL")  # confirm against the dry-run output
-MAX_WEEKS = 60  # safety stop for the schedule walk  # safety stop for the schedule walk
+MAX_WEEKS = 60  # safety stop for the schedule walk
 STANDINGS_SEASON_URL = "https://api-web.nhle.com/v1/standings-season"
 
 VALIDATORS = {
@@ -234,7 +234,7 @@ def main():
     parser = argparse.ArgumentParser(description="Download the raw NHL files for one regular season.")
     parser.add_argument("--season", type=int, required=True, help="start year, e.g. 2023 for 2023-24")
     parser.add_argument("--start", help="first schedule date; default is the NHL start date, else Sep 15")
-    parser.add_argument("--end", help="last schedule date; default Apr 30 of the next year")
+    parser.add_argument("--end", help="last schedule date; default Jul 31 of the next year")
     parser.add_argument("--limit", type=int, help="try at most this many games this run")
     parser.add_argument(
         "--season-length-only", action="store_true", help="save the season's length from the NHL and stop"

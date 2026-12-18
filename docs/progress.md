@@ -62,6 +62,10 @@ Next:
 
 Decided with Avi: keep the season in progress among the matches ("All seasons" mode and the same-season mode) and label it. A season `app_data/season_status.json` says is not over is shown as "2026-27 (in progress)" in the Season column of the matches table, in the "All seasons" player picker and in the heading. The season dropdown and the windows (finished seasons only) are unchanged. The label goes by the status file, not by the pool minimum, so it stays until the season's last scheduled date has passed. Changed: `app/loaders.py` (`load_season_status`), `app/similar_view.py` (`progress_label`), `app/pages/5_Player_Similarity_Score.py`, `tests/test_similar_view.py`; 564 passed. Checked headless on the real page (McDavid 2026-27 matches labelled, finished seasons not); Avi checked it on the local server: the labels show for 2026-27 and not for the finished seasons.
 
+## Stale wording fixed (2026-12-18)
+
+Found by reading the code: the Home page said "Three regular seasons" and "across all three" (now "from 2021-22 on" and "across every season or over the last few"); `docs/metrics.md` gave the similarity pool as about 1,630 over three seasons (now about 3,250 over six); the `--end` help of `ingest_season.py` said Apr 30 (the code uses Jul 31); the `pool_line` docstring said "most games any team has played" (the build passes the most any skater has played); `season_totals.py` said "all three seasons" for a check made on 2023-24 to 2025-26; `config/settings.py` still said to fill in the URLs once the repo is public. The "three seasons" figures in `docs/data_notes.md`, `docs/metrics.md` and the README rows are what was measured on 2023-24 to 2025-26 and are left as they are. The numbers in the three boxes on the Home page (0.01%, 95-99%, 98.6-99.0%) were not rechecked for the six seasons.
+
 ## The scheduled update (commit 6bc1569)
 
 - `scripts/scheduled_update.ps1` (new), `docs/progress.md`.

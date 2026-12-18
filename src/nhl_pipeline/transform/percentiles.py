@@ -114,7 +114,7 @@ def season_games(season, length=None):
 
 def pool_line(season, games_played, pool_minutes=POOL_MINUTES, length=None):
     """The pool's minimum 5v5 minutes: `pool_minutes` for a full season, the same share of it as of the season played
-    for one in progress. `games_played` is the most games any team has played so far."""
+    for one in progress. `games_played` is the most games any skater has played so far (build_player_percentiles.py)."""
     length = season_games(season, length)
     return round(pool_minutes * min(games_played, length) / length, 1)
 

@@ -198,7 +198,7 @@ each side, no empty net), `pp`, `sh`.
 
 Percentages and rates come from the sums. A traded player has a combined row and one row per team;
 off-ice counts are per team and added for the combined row. The definition of off ice (the team's
-numbers in games he played) is ours. Compared with Natural Stat Trick in Phase 5 (see data_notes.md): league totals agree within 0.01%.
+numbers in games he played) is ours. Compared with Natural Stat Trick in Phase 5 (see data_notes.md): league totals agree within 0.04% (2022-23 to 2025-26).
 Checked: at 5v5 total Corsi for equals total Corsi against, and equals five times the teams' 5v5
 attempts, exactly, in all three seasons; time on ice by strength agrees with the NHL's within the small
 gaps in `docs/data_notes.md` for the games covered.

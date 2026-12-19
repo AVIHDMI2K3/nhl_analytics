@@ -101,7 +101,7 @@ and 10 player-games in the three seasons (counted before the goalie fill, not re
 - **Teammate blocks.** In 7.5% to 8.9% of blocked shots (3,363 in 2023, 3,716 in 2024, 3,617 in
   2025) the NHL lists a blocker on the shooter's own team. We count the attempt for the shooter's
   team and give nobody a block, and the boxscore does not credit these either. Whether the attempt belongs to the shooter's team is to
-  be checked against Natural Stat Trick in Phase 5. Checked: our Corsi totals match NST's within 0.01%, so NST counts these attempts for the shooter's team as we do.
+  be checked against Natural Stat Trick in Phase 5. Checked: our Corsi totals match NST's within 0.04%, so NST counts these attempts for the shooter's team as we do.
 - **Blocked shots** match the boxscore for 100.00% of player-games in 2021 to 2025 since the blocker fix of December
   2026. Before it they were 11-34 below the boxscore per season (99.93-99.98%; 2022 was 98.05%, 948 short), always
   because the blocker was in neither team's on-ice list (his shift ends at the second of the block), and a blocker in
@@ -310,7 +310,7 @@ agrees with the code at 99.86-99.91% of shot attempts.
 
 ## Lines and defense pairs
 
-- **Coverage.** A line is found for 98.6-99.0% of 5v5 time and a pair about as often. The rest has a different number of
+- **Coverage.** A line is found for 98.5-98.9% of 5v5 time (2021 to 2026) and a pair about as often. The rest has a different number of
   forwards or defensemen on the ice (a defenseman playing forward, a forward on defense, or a player who is listed as one
   position and plays the other). It is concentrated: Anaheim in 2025 and San Jose in 2023 lose 6-8% of their 5v5 time. The
   app should show each team's coverage. `scripts/diagnose_unit_gaps.py` lists the players involved.
@@ -410,18 +410,24 @@ agrees with the code at 99.86-99.91% of shot attempts.
 `scripts/check_against_nst.py` compares our player and team on-ice tables with Natural Stat Trick's
 (NST) season CSV exports (skaters and teams, 5v5 and all situations, counts, regular season). NST ids are not
 NHL ids, so skaters are matched by name and team (a traded player is one NST row), with a fallback on
-last name and games played for spelling differences such as Nick and Nicholas. All 924, 920 and 940
-skaters match in 2023, 2024 and 2025. The NST files are not committed.
+last name and games played for spelling differences such as Nick and Nicholas. All 951, 924, 920 and 940
+skaters match in 2022, 2023, 2024 and 2025. 2021 (no NST files downloaded) and 2026 are not compared. The NST
+files are not committed.
 
-| All situations | 2023 | 2024 | 2025 |
-| --- | --- | --- | --- |
-| Skaters with goals for exact | 880 of 924 | 906 of 920 | 915 of 940 |
-| Skaters with goals against exact | 899 of 924 | 907 of 920 | 927 of 940 |
-| Skaters with Corsi for exact (within 2) | 273 (667) | 262 (718) | 279 (721) |
-| Skaters with Corsi against exact (within 2) | 387 (828) | 442 (852) | 430 (857) |
-| League Corsi for, ours / NST | 793,200 / 793,189 | 777,259 / 777,260 | 760,410 / 760,411 |
-| Team goals, ours / NST | 8,070 / 8,086 | 7,894 / 7,901 | 8,080 / 8,086 |
-| Teams with time on ice within 0.1 minute | 32 of 32 | 30 of 32 | 32 of 32 |
+| All situations | 2022 | 2023 | 2024 | 2025 |
+| --- | --- | --- | --- | --- |
+| Skaters with goals for exact | 919 of 951 | 880 of 924 | 906 of 920 | 915 of 940 |
+| Skaters with goals against exact | 941 of 951 | 899 of 924 | 907 of 920 | 927 of 940 |
+| Skaters with Corsi for exact (within 2) | 180 (534) | 273 (667) | 262 (718) | 279 (721) |
+| Skaters with Corsi against exact (within 2) | 358 (815) | 387 (828) | 442 (852) | 430 (857) |
+| League Corsi for, ours / NST | 758,123 / 758,217 | 793,200 / 793,189 | 777,259 / 777,260 | 760,410 / 760,411 |
+| League Corsi against, ours / NST | 735,716 / 735,868 | 769,306 / 769,428 | 756,329 / 756,452 | 738,843 / 738,946 |
+| Team goals, ours / NST | 8,233 / 8,248 | 8,070 / 8,086 | 7,894 / 7,901 | 8,080 / 8,086 |
+| Teams with time on ice within 0.1 minute | 32 of 32 | 32 of 32 | 30 of 32 | 32 of 32 |
+
+The largest gap in a league total is 0.033% (team Corsi in 2022, 152,652 against 152,702). 2022 is looser for each
+skater's Corsi for (56% within 2 against 72-78% in the other seasons); cause not looked at. The causes below were
+studied on 2023 to 2025, and the 2022 goal gap has not been checked against its penalty-shot goals.
 
 **Differences and their causes**
 - **Penalty-shot goals.** NST counts them; our shot-attempt tables do not contain them (the NHL's

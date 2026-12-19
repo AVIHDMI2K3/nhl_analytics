@@ -66,6 +66,10 @@ Decided with Avi: keep the season in progress among the matches ("All seasons" m
 
 Found by reading the code: the Home page said "Three regular seasons" and "across all three" (now "from 2021-22 on" and "across every season or over the last few"); `docs/metrics.md` gave the similarity pool as about 1,630 over three seasons (now about 3,250 over six); the `--end` help of `ingest_season.py` said Apr 30 (the code uses Jul 31); the `pool_line` docstring said "most games any team has played" (the build passes the most any skater has played); `season_totals.py` said "all three seasons" for a check made on 2023-24 to 2025-26; `config/settings.py` still said to fill in the URLs once the repo is public. The "three seasons" figures in `docs/data_notes.md`, `docs/metrics.md` and the README rows are what was measured on 2023-24 to 2025-26 and are left as they are. The numbers in the three boxes on the Home page (0.01%, 95-99%, 98.6-99.0%) were not rechecked for the six seasons.
 
+## Home page numbers rechecked (2026-12-19)
+
+The three boxes were rechecked. NST (`check_against_nst.py`, 2022 to 2025; 2021 has no NST files, 2026 is not compared): the largest league-total gap is 0.033% (team Corsi 2022), so "0.01%" became "0.04%" with the seasons named; on-ice goals exact for 95-99% of skaters still holds. Line and pair coverage (`check_line_tables.py`, 2021 to 2026) is 98.5-98.9% of 5v5 time, not 98.6-99.0%. Changed: `app/Home.py`, `README.md` (rows 5 and 6), `docs/data_notes.md` (2022 added to the NST table, Corsi against row). `docs/metrics.md` now says 0.04% too. The 99.4-99.6% of faceoffs in the README is still the 2023-24 to 2025-26 figure.
+
 ## The scheduled update (commit 6bc1569)
 
 - `scripts/scheduled_update.ps1` (new), `docs/progress.md`.

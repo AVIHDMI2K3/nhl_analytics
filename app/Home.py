@@ -48,10 +48,17 @@ st.write(
     "in the app."
 )
 checks = [
-    ("0.01%", "The most that league-wide shot attempts differ from Natural Stat Trick's, for skaters in every season."),
-    ("95-99%", "Of skaters have the same on-ice goals as Natural Stat Trick, depending on the season."),
     (
-        "98.6-99.0%",
+        "0.04%",
+        "The most that league-wide shot attempts differ from Natural Stat Trick's, in the four seasons compared "
+        "(2022-23 to 2025-26).",
+    ),
+    (
+        "95-99%",
+        "Of skaters have the same on-ice goals as Natural Stat Trick, depending on the season (2022-23 to 2025-26).",
+    ),
+    (
+        "98.5-98.9%",
         "Of 5v5 time has a forward line and a defense pair on the ice. The rest is time with an unusual mix "
         "of forwards and defensemen.",
     ),
